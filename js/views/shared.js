@@ -16,6 +16,8 @@ export const notFound = () => `${navBar({ title: '' })}<p class="muted center pa
 export const muscleLabel = (m) => t('m_' + (m || 'other'));
 export const equipLabel = (e) => t('eq_' + (e || 'other'));
 
+export const stationChip = (name) => (name ? `<span class="chip station-chip on">${icon('cable', 'xs')} ${esc(name)}</span>` : '');
+
 export function metaChips(meta, extra = '') {
   if (!meta) return extra ? `<div class="ex-chips">${extra}</div>` : '';
   const f = (meta.fields || []).filter((x) => x.label || x.value);

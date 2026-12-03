@@ -3,10 +3,11 @@ import { S, persist, putSession, deleteSession } from '../store.js';
 import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
-import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel } from '../logic.js';
-import { navBar, notFound, metaChips } from './shared.js';
+import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation } from '../logic.js';
+import { navBar, notFound, metaChips, stationChip } from './shared.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { locale } from '../util.js';
+import { R } from '../friends.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -47,9 +48,10 @@ function calendar(list) {
 function sessionCard(s) {
   const st = sessionStats(s);
   const shown = s.items.slice(0, 6);
+  const kn = (R.bySession.get(s.id) || []).length;
   return `<div class="card sess" data-a="openSession" data-id="${s.id}">
     <div class="sess-top"><div><div class="sess-name">${esc(s.name)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
-      ${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</div>
+      <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
     <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span></div>
     <div class="sess-ex">${shown.map((it) => `<div><span class="muted">${it.sets.length} ×</span> ${esc(exName(it.exerciseId))}</div>`).join('')}${s.items.length > shown.length ? `<div class="muted">+ ${s.items.length - shown.length}</div>` : ''}</div>
   </div>`;
@@ -88,6 +90,15 @@ A.openSession = (el) => go('session/' + el.dataset.id);
 // ---------- Detail ----------
 let editing = null;
 
+// Kudos die vrienden op deze workout gaven
+function kudosLine(id) {
+  const names = R.bySession.get(id) || [];
+  if (!names.length) return '';
+  const shown = names.slice(0, 3).join(', ');
+  const more = names.length > 3 ? ' ' + t('kudosMore', { n: names.length - 3 }) : '';
+  return `<div class="card kudos-card mine"><span class="kudos-ic">${icon('thumb', 'sm')}</span><div><b>${t('nKudos', { n: names.length })}</b><div class="muted small">${esc(shown + more)}</div></div></div>`;
+}
+
 registerView('session', (id) => {
   const s = S.sessions.find((x) => x.id === id);
   if (!s) return notFound();
@@ -105,9 +116,10 @@ registerView('session', (id) => {
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">PR's</div></div>
     </div>
+    ${kudosLine(s.id)}
     ${s.items.map((it, ii) => `<div class="card">
       <button class="ex-name" data-a="openEx" data-id="${it.exerciseId}">${esc(exName(it.exerciseId))}</button>
-      ${metaChips(it.meta)}
+      ${metaChips(it.meta, stationChip(itemStation(s.gymId, it)))}
       ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
       <div class="hist-sets">${it.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span>
         ${ed ? `<span class="hs-edit"><input class="in" inputmode="decimal" data-in="hsKg" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${fmtNum(x.kg)}"><span>×</span><input class="in" inputmode="numeric" data-in="hsReps" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x.reps != null ? x.reps : ''}"><button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`

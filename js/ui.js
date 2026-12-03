@@ -94,12 +94,21 @@ export function promptText({ title, text, value = '', placeholder = '', inputmod
   });
 }
 
-export function toast(msg, ic) {
+// action (optioneel): { label, fn } — bijv. "Ongedaan maken"; de toast blijft dan wat langer staan
+export function toast(msg, ic, action) {
   document.querySelectorAll('.toast').forEach((x) => x.remove());
   const el = document.createElement('div');
-  el.className = 'toast';
-  el.innerHTML = `${ic ? icon(ic) : ''}<span>${esc(msg)}</span>`;
+  el.className = 'toast' + (action ? ' has-action' : '');
+  el.innerHTML = `${ic ? icon(ic) : ''}<span>${esc(msg)}</span>${action ? `<button class="toast-act">${esc(action.label)}</button>` : ''}`;
+  if (action) {
+    el.querySelector('.toast-act').addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.remove();
+      action.fn();
+    });
+  }
   document.body.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 2300);
-  setTimeout(() => el.remove(), 2700);
+  const ms = action ? 4500 : 2300;
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 400);
 }

@@ -5,10 +5,10 @@ import { t } from '../i18n.js';
 import { esc, icon, fmtSet, fmtNum, fmtDate, relDay, normName, fmtRest } from '../util.js';
 import {
   exById, gymName, gymColor, exSessions, records, lastByExercise, effKg, e1rm, isWork, setLabel,
-  getMeta, invalidateEx, restFor,
+  getMeta, invalidateEx, restFor, isCable, stationsOf, stationName, itemStation,
 } from '../logic.js';
 import { MUSCLES } from '../library.js';
-import { navBar, notFound, muscleLabel, equipLabel, metaChips, openExerciseForm, openMetaEditor, pickRest } from './shared.js';
+import { navBar, notFound, muscleLabel, equipLabel, metaChips, openExerciseForm, openMetaEditor, pickRest, stationChip } from './shared.js';
 import { lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { exThumb, muscleMapPair, photoImg, photoInput, hasPhoto } from '../visual.js';
@@ -65,7 +65,18 @@ A.exNew = () => openExerciseForm({ name: q, onSave: (ex) => go('ex/' + ex.id) })
 A.openEx = (el) => go('ex/' + el.dataset.id);
 
 // ---------- Detail ----------
-let d = { id: null, gym: 'all', tab: 'history', metric: 'e1rm' };
+let d = { id: null, gym: 'all', tab: 'history', metric: 'e1rm', st: null };
+
+// Kabelstation-filter: alleen bij kabeloefeningen, binnen één gym, als daar stations zijn gebruikt
+const curSt = () => (d.st && d.gym !== 'all' && isCable(d.id) && stationsOf(d.gym).some((x) => x.id === d.st) ? d.st : null);
+function stationFilter(id) {
+  if (!isCable(id) || d.gym === 'all') return '';
+  const used = new Set(exSessions(id, d.gym).map((x) => x.item.station).filter(Boolean));
+  const list = stationsOf(d.gym).filter((st) => used.has(st.id));
+  if (!list.length) return '';
+  const cur = curSt();
+  return `<div class="chips-scroll">${[['', t('allStations')], ...list.map((st) => [st.id, st.name])].map(([sid, name]) => `<button class="fchip ${(cur || '') === sid ? 'on' : ''}" data-a="exdSt" data-st="${sid}">${sid ? icon('cable', 'xs') + ' ' : ''}${esc(name)}</button>`).join('')}</div>`;
+}
 
 function sessionPoint(s, it, metric) {
   const work = it.sets.filter((x) => isWork(x) && x.reps);
@@ -85,7 +96,7 @@ function chartHTML(id) {
   const gyms = d.gym === 'all' ? S.gyms.map((g) => g.id) : [d.gym];
   const unit = d.metric === 'vol' ? 'kg' : 'kg';
   const series = gyms.map((gid) => {
-    const points = exSessions(id, gid).map(({ session: s, item }) => {
+    const points = exSessions(id, gid, curSt()).map(({ session: s, item }) => {
       const p = sessionPoint(s, item, d.metric);
       if (!p) return null;
       const valTxt = `${fmtNum(Math.round(p.val * 10) / 10)} ${unit}`;
@@ -102,18 +113,18 @@ function chartHTML(id) {
 }
 
 function historyHTML(id) {
-  const list = exSessions(id, d.gym === 'all' ? null : d.gym);
-  if (!list.length) return `<p class="muted center pad">${d.gym === 'all' ? t('noHistoryEx') : t('noHistoryGym')}</p>`;
+  const list = exSessions(id, d.gym === 'all' ? null : d.gym, curSt());
+  if (!list.length) return `<p class="muted center pad">${curSt() ? t('notAtThisStation') : d.gym === 'all' ? t('noHistoryEx') : t('noHistoryGym')}</p>`;
   return list.map(({ session: s, item }) => `<div class="card hist-entry">
     <div class="he-top"><button class="link strong" data-a="openSession" data-id="${s.id}">${esc(fmtDate(s.start, true))}</button><span class="muted small"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}${s.imported ? ' · ' + t('imported') : ''}</span></div>
-    ${metaChips(item.meta)}
+    ${metaChips(item.meta, stationChip(itemStation(s.gymId, item)))}
     ${item.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(item.note)}</div>` : ''}
     <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
   </div>`).join('');
 }
 
 function recordsHTML(id) {
-  const r = records(id, d.gym === 'all' ? null : d.gym);
+  const r = records(id, d.gym === 'all' ? null : d.gym, undefined, curSt());
   if (!r.maxKg) return `<p class="muted center pad">${t('noRecords')}</p>`;
   const tile = (label, val, sub) => `<div class="rec"><div class="rec-l">${label}</div><div class="rec-v">${val}</div><div class="muted small">${sub}</div></div>`;
   const reps = Object.keys(r.reps).map(Number).sort((a, b) => a - b);
@@ -121,7 +132,7 @@ function recordsHTML(id) {
       ${tile(t('recHeaviest'), `${fmtNum(r.maxKg.kg)} kg`, `× ${r.maxKg.reps} · ${esc(fmtDate(r.maxKg.t, true))}`)}
       ${tile(t('recE1rm'), `${fmtNum(Math.round(r.maxE1rm.v * 10) / 10)} kg`, `${fmtNum(r.maxE1rm.kg)} × ${r.maxE1rm.reps} · ${esc(fmtDate(r.maxE1rm.t, true))}`)}
       ${tile(t('recVolume'), `${fmtNum(Math.round(r.maxVol.v))} kg`, `${fmtNum(r.maxVol.kg)} × ${r.maxVol.reps}`)}
-      ${tile(t('recSessions'), r.count, d.gym === 'all' ? t('allGyms') : esc(gymName(d.gym)))}
+      ${tile(t('recSessions'), r.count, d.gym === 'all' ? t('allGyms') : esc(gymName(d.gym) + (curSt() ? ' · ' + stationName(d.gym, curSt()) : '')))}
     </div>
     <div class="card"><h3 class="card-h">${t('repRecords')}</h3>
       <table class="rep-table"><thead><tr><th>${t('colReps')}</th><th>${t('bestWeight')}</th><th>${t('date')}</th></tr></thead>
@@ -150,11 +161,13 @@ registerView('ex', (id) => {
     <div class="exd-sub muted">${muscleLabel(ex.muscle)} · ${equipLabel(ex.equip)} · ${icon('timer', 'xs')} ${fmtRest(restFor(id))}</div>
     ${visualCard(ex)}
     <div class="chips-scroll">${[['all', t('allGyms')], ...S.gyms.map((g) => [g.id, g.name])].map(([gid, name]) => `<button class="fchip ${d.gym === gid ? 'on' : ''}" data-a="exdGym" data-g="${gid}">${gid !== 'all' ? `<i class="gym-dot" style="background:${gymColor(gid)}"></i>` : ''}${esc(name)}</button>`).join('')}</div>
+    ${stationFilter(id)}
     <div class="seg">${tabs.map(([k, l]) => `<button class="${d.tab === k ? 'on' : ''}" data-a="exdTab" data-t="${k}">${l}</button>`).join('')}</div>
     ${body}`;
 }, { tab: 'exercises' });
 
-A.exdGym = (el) => { d.gym = el.dataset.g; render(); };
+A.exdGym = (el) => { d.gym = el.dataset.g; d.st = null; render(); };
+A.exdSt = (el) => { d.st = el.dataset.st || null; render(); };
 A.exdTab = (el) => { d.tab = el.dataset.t; render(); };
 A.exdMetric = (el) => { d.metric = el.dataset.m; render(); };
 A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render());

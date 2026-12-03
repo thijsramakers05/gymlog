@@ -3,8 +3,8 @@ import { S, persist } from '../store.js';
 import { A, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, fmtBig, fmtDate, fmtDateLong, fmtTime, fmtDurShort, relDay, isoWeek, weekStart, addDays, normName } from '../util.js';
-import { exById, invalidateEx, setLabel, e1rm, isWork } from '../logic.js';
-import { navBar, metaChips, muscleLabel } from './shared.js';
+import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation } from '../logic.js';
+import { navBar, metaChips, muscleLabel, stationChip } from './shared.js';
 import { thumbForEx } from '../visual.js';
 import { columnChart, lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
@@ -48,6 +48,31 @@ function fExName(d, exId) {
   return e ? e.name : '?';
 }
 
+// ---------- Kudos ----------
+let popKey = null; // net gegeven kudos: één keer het duimpje laten "ploppen"
+const kLoading = new Set();
+
+function kudosBar(uidF, sid, big) {
+  const k = fr.kudosOf(uidF, sid) || { n: 0, mine: false, names: [] };
+  const key = fr.kKey(uidF, sid);
+  const pop = popKey === key ? ' pop' : '';
+  const txt = fr.kudosText(k);
+  return `<div class="kudos-row ${big ? 'big' : ''}">
+    <button class="kudos-btn ${k.mine ? 'on' : ''}${pop}" data-a="kudos" data-f="${uidF}" data-id="${esc(sid)}" aria-pressed="${k.mine}" aria-label="${t('giveKudos')}">${icon('thumb', big ? '' : 'sm')}<span>${k.mine ? t('kudosGiven') : t('giveKudos')}</span></button>
+    ${txt ? `<span class="kudos-txt">${icon('thumb', 'xs')} ${esc(txt)}</span>` : ''}
+  </div>`;
+}
+
+A.kudos = async (el) => {
+  const f = el.dataset.f;
+  const id = el.dataset.id;
+  const p = fr.toggleKudos(f, id); // zet de nieuwe stand meteen
+  popKey = fr.kudosOf(f, id).mine ? fr.kKey(f, id) : null;
+  render();
+  popKey = null;
+  try { await p; } catch (e) { toast(e.code === 'offline' ? t('kudosOffline') : errText(e), 'warn'); render(); }
+};
+
 // ---------- Kaarten ----------
 function feedCard(uidF, s) {
   const d = fr.F.data[uidF] || {};
@@ -59,7 +84,29 @@ function feedCard(uidF, s) {
     <div class="sess-name">${esc(s.name || 'Workout')}</div>
     <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span></div>
     ${names.length ? `<div class="sess-ex muted small">${names.join(' · ')}${(s.items || []).length > 4 ? ' · …' : ''}</div>` : ''}
+    ${kudosBar(uidF, s.id)}
   </div>`;
+}
+
+// Kudos die jij kreeg (nieuwste eerst; nieuwe zijn vetgedrukt)
+let seenView = null; // { at, until }: nieuwe kudos blijven even vet nadat je ze gezien hebt
+function markSeen() {
+  if (!fr.R.list.length || fr.unseenKudos() === 0) return;
+  seenView = { at: fr.kudosSeenAt(), until: Date.now() + 60000 };
+  fr.markKudosSeen();
+}
+function receivedHTML() {
+  const list = fr.R.list.slice(0, 5);
+  if (!list.length) return '';
+  const seen = seenView && Date.now() < seenView.until ? seenView.at : fr.kudosSeenAt();
+  return `<h2 class="list-h">${t('kudosForYou')}</h2><div class="list-card">${list.map((k) => {
+    const s = S.sessions.find((x) => x.id === k.session_id);
+    const at = Date.parse(k.created_at);
+    const isNew = at > seen;
+    return `<button class="list-row kudos-in ${isNew ? 'new' : ''}" ${s ? `data-a="openSession" data-id="${esc(s.id)}"` : 'disabled'}>
+      <span class="kudos-ic">${icon('thumb', 'sm')}</span>
+      <span class="lr-main">${esc(t('gaveKudos', { name: k.display_name || k.username || '?' }))}<small>${s ? esc(s.name) + ' · ' : ''}${esc(relDay(at))}</small></span>${isNew ? '<i class="new-dot"></i>' : ''}</button>`;
+  }).join('')}</div>`;
 }
 
 function usernameForm() {
@@ -103,6 +150,7 @@ registerView('friends', () => {
     </div>
     ${inc.length ? `<h2 class="list-h">${t('incomingRequests')}</h2><div class="list-card">${inc.map((f) => `<div class="list-row">${avatar(f.requester)}<span class="lr-main">${esc(fr.nameOf(f.requester))}<small>${esc(handle(f.requester))} · ${t('wantsFriend')}</small></span>
       <button class="btn small primary" data-a="frAccept" data-id="${f.requester}">${t('accept')}</button><button class="icon-btn" data-a="frDecline" data-id="${f.requester}" aria-label="${t('decline')}">${icon('x', 'sm')}</button></div>`).join('')}</div>` : ''}
+    ${receivedHTML()}
     <h2 class="list-h">${t('myFriends')}${ids.length ? ` (${ids.length})` : ''}</h2>
     ${ids.length ? `<div class="list-card">${ids.map((id) => {
       const w = fr.weekInfo(id);
@@ -112,7 +160,7 @@ registerView('friends', () => {
     ${out.length ? `<h2 class="list-h">${t('outgoingRequests')}</h2><div class="list-card">${out.map((f) => `<div class="list-row">${avatar(f.addressee)}<span class="lr-main">${esc(fr.nameOf(f.addressee))}<small>${esc(handle(f.addressee))} · ${t('requestPending')}</small></span><button class="btn small secondary" data-a="frDecline" data-id="${f.addressee}">${t('cancelRequest')}</button></div>`).join('')}</div>` : ''}
     ${ids.length ? `<div class="section-head"><h2>${t('recentWorkouts')}</h2><button class="link" data-a="frRefresh">${icon('refresh', 'sm')} ${t('refresh')}</button></div>
       ${(F.feed || []).length ? F.feed.map((x) => feedCard(x.user_id, { ...x.data, id: x.id })).join('') : `<p class="muted center pad">${t('noFeedYet')}</p>`}` : ''}`;
-}, { tab: 'friends' });
+}, { tab: 'friends', after: () => { if (fr.F.loadedAt && fr.F.profile) markSeen(); } });
 
 A.frRefresh = async () => { fr.F.error = null; await fr.loadAll(true); render(); };
 A.frRetryFriend = async (el) => {
@@ -310,8 +358,13 @@ registerView('fsession', (fid, sid) => {
   const st = sessStats(s);
   const share = fr.shareOf(fid);
   const gym = d.gyms && d.gyms.get(s.gymId);
+  if (!fr.kudosOf(fid, sid) && !kLoading.has(fr.kKey(fid, sid))) {
+    kLoading.add(fr.kKey(fid, sid));
+    fr.loadKudos([[fid, sid]]).then(rerender(['fsession'])).catch(() => {});
+  }
   return `${navBar({ title: s.name || 'Workout' })}
     <div class="feed-top fs-who">${avatar(fid)}<div class="feed-who"><b>${esc(fr.nameOf(fid))}</b><span class="muted small cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}${gym ? ' · ' + esc(gym.name) : ''}</span></div></div>
+    <div class="card kudos-card">${kudosBar(fid, sid, true)}</div>
     <div class="stat-row four">
       <div class="stat"><div class="stat-v">${fmtDurShort(st.dur)}</div><div class="stat-l">${t('duration')}</div></div>
       <div class="stat"><div class="stat-v">${st.sets}</div><div class="stat-l">sets</div></div>
@@ -325,7 +378,7 @@ registerView('fsession', (fid, sid) => {
       return `<div class="card">
         <div class="ex-head">${thumbForEx(fe, '', hasPhoto ? `data-fphoto="${fid}|${esc(key)}"` : '')}<span class="ex-name static">${esc(fExName(d, it.exerciseId))}</span></div>
         ${fe ? `<div class="muted small">${muscleLabel(fe.muscle)}</div>` : ''}
-        ${metaChips(it.meta)}
+        ${metaChips(it.meta, stationChip(itemStation(s.gymId, it, d.gyms || new Map())))}
         ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
         <div class="hist-sets">${(it.sets || []).map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
       </div>`;

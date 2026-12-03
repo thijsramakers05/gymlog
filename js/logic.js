@@ -65,12 +65,39 @@ export function setLabel(sets, i) {
   return String(n);
 }
 
+// ---------- Kabelstations (per gym, met eigen namen) ----------
+export const isCable = (exId) => !!(exById(exId) && exById(exId).equip === 'cable');
+export const stationsOf = (gymId) => ((gymById(gymId) && gymById(gymId).stations) || []);
+export function stationName(gymId, stId, gymsMap) {
+  if (!stId) return '';
+  const g = gymsMap ? gymsMap.get(gymId) : gymById(gymId);
+  const st = g && (g.stations || []).find((x) => x.id === stId);
+  return st ? st.name : '?';
+}
+// Stationsnaam van een gelogd item: actuele naam, anders de momentopname uit de workout
+export function itemStation(gymId, item, gymsMap) {
+  if (!item || !item.station) return '';
+  const g = gymsMap ? gymsMap.get(gymId) : gymById(gymId);
+  const st = g && (g.stations || []).find((x) => x.id === item.station);
+  return st ? st.name : item.stationName || '';
+}
+// Laatst gebruikte station voor deze oefening in deze gym
+export function lastStation(ex, gym) {
+  for (const s of S.sessions) {
+    if (s.gymId !== gym) continue;
+    const it = s.items.find((i) => i.exerciseId === ex && i.station);
+    if (it && stationsOf(gym).some((x) => x.id === it.station)) return it.station;
+  }
+  return null;
+}
+
 // ---------- Vorige keer ----------
-export function lastFor(ex, gym, byGym, excludeId) {
+// station: alleen meetellen als het item op hetzelfde kabelstation is gedaan
+export function lastFor(ex, gym, byGym, excludeId, station) {
   for (const s of S.sessions) {
     if (s.id === excludeId) continue;
     if (byGym && s.gymId !== gym) continue;
-    const item = s.items.find((i) => i.exerciseId === ex && i.sets.length);
+    const item = s.items.find((i) => i.exerciseId === ex && i.sets.length && (!station || i.station === station));
     if (item) return { session: s, item };
   }
   return null;
@@ -82,16 +109,16 @@ export function lastByExercise() {
   return m;
 }
 
-export function exSessions(ex, gym) {
+export function exSessions(ex, gym, station) {
   const out = [];
   for (const s of S.sessions) {
     if (gym && s.gymId !== gym) continue;
-    s.items.forEach((item) => { if (item.exerciseId === ex && item.sets.length) out.push({ session: s, item }); });
+    s.items.forEach((item) => { if (item.exerciseId === ex && item.sets.length && (!station || item.station === station)) out.push({ session: s, item }); });
   }
   return out;
 }
 
-export function records(ex, gym, excludeId) {
+export function records(ex, gym, excludeId, station) {
   const r = { maxKg: null, maxE1rm: null, maxVol: null, reps: {}, count: 0 };
   for (const s of S.sessions) {
     if (s.id === excludeId) continue;
@@ -99,6 +126,7 @@ export function records(ex, gym, excludeId) {
     let seen = false;
     for (const it of s.items) {
       if (it.exerciseId !== ex) continue;
+      if (station && it.station !== station) continue;
       for (const st of it.sets) {
         if (!isWork(st) || !st.reps) continue;
         seen = true;

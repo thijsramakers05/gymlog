@@ -1,6 +1,7 @@
 // Vrienden: profielen, verzoeken en gedeelde gegevens (alleen online, niets wordt lokaal opgeslagen).
 import { rest, rpc, myId, loggedIn, storageBlob, photoPathFor, onSynced } from './cloud.js';
 import { setBadge, render, route } from './core.js';
+import { t } from './i18n.js';
 
 export const SHARE_KEYS = ['sessions', 'templates', 'meta', 'photos', 'bodyweight'];
 export const DEFAULT_SHARE = { sessions: true, templates: true, meta: false, photos: false, bodyweight: false };
@@ -10,7 +11,12 @@ function blank() {
 }
 export const F = blank();
 function ensureOwner() {
-  if (F.owner !== myId()) { Object.assign(F, blank()); setBadge('friends', 0); }
+  if (F.owner !== myId()) {
+    Object.assign(F, blank());
+    K.clear();
+    Object.assign(R, { list: [], bySession: new Map(), loadedAt: 0 });
+    setBadge('friends', 0);
+  }
 }
 
 const err = (code) => Object.assign(new Error(code), { code });
@@ -70,18 +76,23 @@ export function loadAll(force) {
         F.stats = {};
         (stats || []).forEach((s) => { F.stats[s.user_id] = s; });
         F.feed = feed || [];
-        await Promise.all([...new Set(F.feed.map((x) => x.user_id))].map((id) => loadBasics(id).catch(() => {})));
+        await Promise.all([
+          ...[...new Set(F.feed.map((x) => x.user_id))].map((id) => loadBasics(id).catch(() => {})),
+          loadKudos(F.feed.map((x) => [x.user_id, x.id])).catch(() => {}),
+        ]);
       } else {
         F.stats = {};
         F.feed = [];
       }
+      // Ook zonder vrienden: kudos van vroeger blijven zichtbaar in je eigen historie
+      await loadReceived().catch(() => {});
       F.loadedAt = Date.now();
       F.error = null;
     } catch (e) {
       F.error = e;
     } finally {
       F.loading = null;
-      setBadge('friends', pendingIn().length);
+      updateBadge();
     }
   })();
   return F.loading;
@@ -104,6 +115,7 @@ export function loadFriend(id, force) {
       d.bodyweight = of('bodyweight').map((r) => r.data).sort((a, b) => a.t - b.t);
       d.meta = Object.fromEntries(of('meta').map((r) => [r.id, r.data]));
       d.photos = new Set(of('photo').map((r) => r.id));
+      await loadKudos(d.sessions.slice(0, 50).map((s) => [id, s.id])).catch(() => {});
       d.full = true;
       d.loadedAt = Date.now();
       d.error = null;
@@ -188,6 +200,70 @@ export async function removeFriendship(otherId) {
   await loadAll(true);
 }
 
+// ---------- Kudos (duimpje op een workout, zoals in Strava) ----------
+// K: "eigenaar/sessie" → { n, mine, names } — names zijn alleen jouw vrienden (en nooit jijzelf)
+export const K = new Map();
+export const kKey = (owner, sid) => owner + '/' + sid;
+export const kudosOf = (owner, sid) => K.get(kKey(owner, sid)) || null;
+
+export async function loadKudos(pairs) {
+  const list = pairs.slice(0, 200);
+  if (!list.length) return;
+  const rows = await rpc('kudos_summary', { p_owners: list.map((p) => p[0]), p_ids: list.map((p) => p[1]) });
+  list.forEach(([o, s]) => K.set(kKey(o, s), { n: 0, mine: false, names: [] }));
+  (rows || []).forEach((r) => K.set(kKey(r.owner, r.session_id), { n: r.n || 0, mine: !!r.mine, names: r.names || [] }));
+}
+
+// Optimistisch: meteen tonen, bij een fout terugdraaien
+export async function toggleKudos(owner, sid) {
+  const key = kKey(owner, sid);
+  const cur = K.get(key) || { n: 0, mine: false, names: [] };
+  const on = !cur.mine;
+  K.set(key, { ...cur, n: Math.max(0, cur.n + (on ? 1 : -1)), mine: on });
+  try {
+    await rpc('give_kudos', { p_owner: owner, p_session: sid, p_on: on });
+  } catch (e) {
+    K.set(key, cur);
+    throw e;
+  }
+  return on;
+}
+
+// Kudos die jij kreeg: voor je eigen historie en de melding in de Vrienden-tab
+export const R = { list: [], bySession: new Map(), loadedAt: 0 };
+export async function loadReceived() {
+  const rows = await rpc('kudos_received', { lim: 200 });
+  R.list = rows || [];
+  R.bySession = new Map();
+  R.list.forEach((k) => {
+    const a = R.bySession.get(k.session_id) || [];
+    a.push(k.display_name || k.username || '?');
+    R.bySession.set(k.session_id, a);
+  });
+  R.loadedAt = Date.now();
+}
+const seenKey = () => 'gymbie-kudos-seen-' + myId();
+export const kudosSeenAt = () => +localStorage.getItem(seenKey()) || 0;
+export const unseenKudos = () => { const s = kudosSeenAt(); return R.list.filter((k) => Date.parse(k.created_at) > s).length; };
+export function markKudosSeen() {
+  if (!R.list.length) return;
+  const newest = Math.max(...R.list.map((k) => Date.parse(k.created_at) || 0));
+  if (newest > kudosSeenAt()) localStorage.setItem(seenKey(), String(newest));
+  updateBadge();
+}
+export const updateBadge = () => setBadge('friends', pendingIn().length + unseenKudos());
+
+// "Jij, Anna en nog 2"
+export function kudosText(k) {
+  if (!k || !k.n) return '';
+  const parts = [...(k.mine ? [t('youKudos')] : []), ...(k.names || [])].slice(0, 2);
+  const rest = k.n - parts.length;
+  if (!parts.length) return t('nKudos', { n: k.n });
+  const names = parts.length === 2 ? t('kudosTwo', { a: parts[0], b: parts[1] }) : parts[0];
+  if (rest <= 0) return names;
+  return rest === 1 ? t('kudosAndOne', { names: parts.join(', ') }) : t('kudosAndOthers', { names: parts.join(', '), n: rest });
+}
+
 // Foto van een vriend (alleen als die foto's deelt)
 const photoCache = new Map();
 export async function friendPhotoUrl(friendId, key) {
@@ -202,7 +278,7 @@ export async function friendPhotoUrl(friendId, key) {
 // Na elke synchronisatie de vriendenlijst (en het bolletje) bijwerken
 onSynced(() => {
   loadAll().then(() => {
-    if (['friends', 'friend'].includes(route.name)) {
+    if (['friends', 'friend', 'history', 'session'].includes(route.name)) {
       const el = document.activeElement;
       if (!(el && el.matches && el.matches('input, textarea'))) render();
     }

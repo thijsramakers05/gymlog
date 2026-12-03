@@ -471,6 +471,38 @@ const D = {
   photoFailed: ['Foto kon niet worden opgeslagen', 'Photo could not be saved'],
   historyRecords: ['Historie en records', 'History and records'],
 
+  // Set swipen & kabelstations
+  setDeleted: ['Set verwijderd', 'Set deleted'],
+  undo: ['Ongedaan maken', 'Undo'],
+  rename: ['Naam wijzigen', 'Rename'],
+  stationN: ['station {name}', 'station {name}'],
+  chooseStation: ['Kabelstation?', 'Cable station?'],
+  notAtThisStation: ['Nog niet gedaan op dit kabelstation', 'Not done at this cable station yet'],
+  thisStation: ['Dit station', 'This station'],
+  whichStation: ['Welk kabelstation?', 'Which cable station?'],
+  stationNew: ['Nieuw kabelstation', 'New cable station'],
+  stationNewText: ['Een naam die je herkent, bijv. ‘Kabel 2’ of ‘Dubbel links’. Je gewichten en reps worden per station onthouden.', 'A name you recognise, e.g. ‘Cable 2’ or ‘Dual left’. Your weights and reps are remembered per station.'],
+  stationPh: ['Bijv. Kabel 2', 'E.g. Cable 2'],
+  stationNone: ['Geen station', 'No station'],
+  stationManage: ['Stations beheren', 'Manage stations'],
+  stationNeedsGym: ['Kies eerst een gym bovenaan', 'Choose a gym at the top first'],
+  stationDeleteQ: ['‘{name}’ verwijderen?', 'Delete ‘{name}’?'],
+  stationDeleteText: ['Workouts die je al op dit station deed houden de naam in je historie.', 'Workouts you already did at this station keep the name in your history.'],
+  allStations: ['Alle stations', 'All stations'],
+
+  // Kudos
+  giveKudos: ['Kudos', 'Kudos'],
+  kudosGiven: ['Kudos gegeven', 'Kudos given'],
+  youKudos: ['Jij', 'You'],
+  nKudos: ['{n} kudos', '{n} kudos'],
+  kudosTwo: ['{a} en {b}', '{a} and {b}'],
+  kudosAndOne: ['{names} en nog 1', '{names} and 1 other'],
+  kudosAndOthers: ['{names} en nog {n}', '{names} and {n} others'],
+  kudosMore: ['en nog {n}', 'and {n} more'],
+  kudosForYou: ['Kudos voor jou', 'Kudos for you'],
+  gaveKudos: ['{name} gaf je kudos', '{name} gave you kudos'],
+  kudosOffline: ['Geen internet: kudos geven lukt alleen online.', 'Offline: kudos only work online.'],
+
   // Spiergroepen
   m_chest: ['Borst', 'Chest'],
   m_back: ['Rug', 'Back'],
