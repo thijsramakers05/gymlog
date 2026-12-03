@@ -1,10 +1,11 @@
 import { S, openStore, persist } from './store.js';
-import { A, IN, CH, initRouter, setPreRoute } from './core.js';
+import { A, IN, CH, initRouter, setPreRoute, go, route } from './core.js';
 import { ensureLibrary } from './logic.js';
 import { uid } from './util.js';
 import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
 import { initMoveNotice } from './move.js';
+import { ensurePush, listenForClicks } from './push.js';
 import './views/home.js';
 import './views/account.js';
 import './views/friends.js';
@@ -84,6 +85,14 @@ async function init() {
   setInterval(tick, 1000);
   const local = ['localhost', '127.0.0.1', ''].includes(location.hostname);
   if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Tik op een melding terwijl Gymbie al open was → naar het juiste scherm
+  listenForClicks((hash) => {
+    const name = hash.replace(/^#\/?/, '');
+    if (!/^[a-z]+$/.test(name) || route.name === name) return;
+    if (name === 'workout' && !S.active) return;
+    go(name);
+  });
+  ensurePush();
 }
 
 init().catch((e) => {

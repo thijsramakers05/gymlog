@@ -10,6 +10,7 @@ import {
 import { actionSheet, choose, confirmDialog, promptText, toast } from '../ui.js';
 import { openPicker, openMetaEditor, pickGym, pickRest, metaChips } from './shared.js';
 import { exThumb } from '../visual.js';
+import { syncTimers } from '../push.js';
 
 const W = () => S.active;
 
@@ -75,6 +76,7 @@ export function startWorkout(tpl) {
     rest: null,
   };
   persist('active');
+  syncTimers(true);
   go('workout');
 }
 
@@ -317,6 +319,7 @@ A.toggleDone = (el) => {
     s.pr = null;
   }
   saveActiveSoon();
+  syncTimers();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   refreshCard(it.id);
 };
@@ -690,20 +693,33 @@ A.restStart = (el) => {
   const it = itemOf(el);
   unlockAudio();
   const sec = restFor(it.exerciseId);
-  W().rest = { end: Date.now() + sec * 1000, total: sec, fired: false };
+  const w = W();
+  w.rest = { end: Date.now() + sec * 1000, total: sec, fired: false };
+  w.restEnd = w.rest.end; // voor de pauzemelding (nooit tijdens of vlak na de rust)
   saveActiveSoon();
+  syncTimers(true);
   refreshRest();
 };
 A.restAdj = (el) => {
-  const r = W().rest;
+  const w = W();
+  const r = w.rest;
   if (!r) return;
   const d = +el.dataset.d;
   r.end = Math.max(Date.now(), r.end + d * 1000);
   r.total = Math.max(1, r.total + d);
+  w.restEnd = r.end;
   saveActiveSoon();
+  syncTimers();
   tick();
 };
-A.restStop = () => { W().rest = null; saveActiveSoon(); refreshRest(); };
+A.restStop = () => {
+  const w = W();
+  w.rest = null;
+  w.restEnd = Date.now();
+  saveActiveSoon();
+  syncTimers(true);
+  refreshRest();
+};
 
 export function tick() {
   const w = S.active;
@@ -716,9 +732,11 @@ export function tick() {
   document.querySelectorAll('[data-tick="rest"]').forEach((e) => { e.textContent = fmtRest(rem); });
   document.querySelectorAll('[data-tick="restbar"]').forEach((e) => { e.style.width = Math.min(100, (rem / r.total) * 100) + '%'; });
   document.querySelectorAll('[data-tick="restlabel"]').forEach((e) => { e.textContent = `· ${t('rest')} ${fmtRest(rem)}`; });
-  if (rem <= 0 && !r.fired) {
+  // Op de achtergrond: de server stuurt de melding; afhandelen zodra de app weer zichtbaar is
+  if (rem <= 0 && !r.fired && document.visibilityState !== 'hidden') {
     r.fired = true;
-    beep();
+    syncTimers(true); // wekker op de server wissen: de app meldt het nu zelf
+    if (now - r.end < 3000) beep(); // niet achteraf piepen als de app net weer opengaat
     toast(t('restDone'), 'timer');
     const bar = document.querySelector('.rest-bar');
     if (bar) bar.classList.add('finished');
@@ -739,6 +757,8 @@ async function requestWake() {
 }
 function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
 document.addEventListener('visibilitychange', () => {
+  // Bij wegklikken/vergrendelen de wekkers nog één keer bijwerken (bijv. aangepaste kg of reps in de meldingstekst)
+  if (S.active) syncTimers(true);
   if (document.visibilityState === 'hidden') flushActive();
   else if (S.active && route.name === 'workout') requestWake();
 });
@@ -791,6 +811,7 @@ function applyTemplate(tpl, w) {
 function discardActive() {
   S.active = null;
   persist('active');
+  syncTimers(true);
   releaseWake();
   document.body.classList.remove('resting');
   go('home', true);
@@ -872,6 +893,7 @@ A.woFinish = async () => {
   const prs = session.items.reduce((n, it) => n + it.sets.filter((s) => s.pr).length, 0);
   S.active = null;
   await persist('active');
+  syncTimers(true);
   releaseWake();
   document.body.classList.remove('resting');
   toast(prs ? t('savedWithPRs', { n: prs }) : t('workoutSaved'), prs ? 'trophy' : 'check');

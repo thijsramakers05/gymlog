@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.5.0';
+const VERSION = 'gymlog-v1.6.0';
 const ASSETS = [
   './',
   'index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   'js/cloud.js',
   'js/move.js',
   'js/friends.js',
+  'js/push.js',
   'js/views/friends.js',
   'js/views/account.js',
   'js/views/shared.js',
@@ -60,4 +61,39 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => (req.mode === 'navigate' ? caches.match('index.html') : undefined))),
   );
+});
+
+// ---------- Pushmeldingen (rust voorbij, te lange pauze, test) ----------
+// iOS eist dat elke push een zichtbare melding geeft, dus altijd showNotification.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+  const kind = ['rest', 'pause', 'test'].includes(d.kind) ? d.kind : 'misc';
+  const title = typeof d.title === 'string' && d.title ? d.title.slice(0, 100) : 'Gymbie';
+  const body = typeof d.body === 'string' ? d.body.slice(0, 300) : '';
+  const hash = typeof d.url === 'string' && /^#\/[a-z]*$/.test(d.url) ? d.url : '#/';
+  e.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: kind === 'test' ? 'gymbie-test' : 'gymbie-workout', // nieuwe workoutmelding vervangt de vorige
+    renotify: true,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    data: { hash },
+  }));
+});
+
+// Tik op de melding: Gymbie openen op het juiste scherm (meestal de lopende workout)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  const hash = typeof data.hash === 'string' && /^#\/[a-z]*$/.test(data.hash) ? data.hash : '#/';
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const c = list.find((x) => x.url.startsWith(self.registration.scope)) || list[0];
+    if (c) {
+      c.postMessage({ type: 'open', hash });
+      try { await c.focus(); return; } catch (err) { /* lukt niet altijd; dan een nieuw venster */ }
+    }
+    await self.clients.openWindow(new URL(hash, self.registration.scope).href);
+  })());
 });

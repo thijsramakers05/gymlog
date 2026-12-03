@@ -9,8 +9,9 @@ import { columnChart, lineChart } from '../charts.js';
 import { statTiles } from './history.js';
 import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
+import * as push from '../push.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 let wkMetric = 'sets';
 let mWeek = weekStart(Date.now());
@@ -27,7 +28,81 @@ function bodyweightCard() {
   </div>`;
 }
 
+// ---------- Meldingen ----------
+function notifSection() {
+  const st = push.state();
+  const n = push.notif();
+  let rows;
+  if (st === 'login') {
+    rows = `<button class="list-row" data-a="go" data-to="account">${icon('bell')}<span class="lr-main">${t('notifMain')}<small>${t('notifLogin')}</small></span>${icon('chevR', 'sm muted')}</button>`;
+  } else if (st !== 'on' && st !== 'off') {
+    const msg = { install: 'notifInstall', unsupported: 'notifUnsupported', denied: 'notifDenied' }[st];
+    rows = `<div class="list-row">${icon('bell')}<span class="lr-main">${t('notifMain')}<small>${t(msg)}</small></span></div>`;
+  } else {
+    const on = st === 'on';
+    rows = `<button class="list-row" data-a="notifToggle">${icon('bell')}<span class="lr-main">${t('notifMain')}<small>${t(on ? 'notifOnSub' : 'notifOffSub')}</small></span><span class="switch ${on ? 'on' : ''}"></span></button>`;
+    if (on) {
+      rows += `<button class="list-row" data-a="notifRest">${icon('timer')}<span class="lr-main">${t('notifRest')}<small>${t('notifRestSub')}</small></span><span class="switch ${n.rest ? 'on' : ''}"></span></button>
+        <button class="list-row" data-a="notifPause">${icon('clock')}<span class="lr-main">${t('notifPause')}<small>${t('notifPauseSub', { min: n.pauseMin })}</small></span><span class="switch ${n.pause ? 'on' : ''}"></span></button>
+        ${n.pause ? `<button class="list-row" data-a="notifPauseMin">${icon('sliders')}<span class="lr-main">${t('notifPauseAfter')}</span><span class="muted">${n.pauseMin} min</span>${icon('chevR', 'sm muted')}</button>` : ''}
+        <button class="list-row" data-a="notifTest">${icon('send')}<span class="lr-main">${t('notifTest')}<small>${t('notifTestSub')}</small></span></button>`;
+    }
+  }
+  const hint = st === 'on' || st === 'off' ? `<p class="hint">${t('notifHint')}</p>` : '';
+  return `<h2 class="list-h">${t('notifications')}</h2><div class="list-card">${rows}</div>${hint}`;
+}
+
+let notifBusy = false;
+A.notifToggle = async () => {
+  if (notifBusy) return;
+  notifBusy = true;
+  try {
+    if (push.state() === 'on') {
+      await push.disablePush();
+    } else {
+      await push.enablePush();
+      toast(t('notifEnabled'), 'bell');
+    }
+  } catch (e) {
+    const c = e && e.code;
+    if (c === 'denied') toast(t('notifDenied'), 'bell');
+    else if (c === 'unavailable') toast(t('notifUnavailable'), 'bell');
+    else if (c === 'offline') toast(t('errOffline'));
+    else toast(t('notifFailed'), 'bell');
+  } finally {
+    notifBusy = false;
+    render();
+  }
+};
+A.notifRest = () => { push.setNotif({ rest: !push.notif().rest }); push.syncTimers(true); render(); };
+A.notifPause = () => { push.setNotif({ pause: !push.notif().pause }); push.syncTimers(true); render(); };
+A.notifPauseMin = async () => {
+  const cur = push.notif().pauseMin;
+  const opts = push.PAUSE_OPTIONS.map((m) => ({ label: m + ' min', value: m, checked: m === cur }));
+  if (!push.PAUSE_OPTIONS.includes(cur)) opts.push({ label: cur + ' min', value: cur, checked: true });
+  opts.push({ label: t('notifPauseOther'), value: 'other' });
+  let v = await actionSheet({ title: t('notifPauseAfter'), options: opts });
+  if (v === 'other') {
+    const s = await promptText({ title: t('notifPauseAsk'), value: String(cur), inputmode: 'numeric' });
+    v = s == null ? null : Math.round(parseNum(s));
+    if (v != null && !(v >= 1 && v <= 120)) v = null;
+  }
+  if (v) { push.setNotif({ pauseMin: v }); push.syncTimers(true); render(); }
+};
+A.notifTest = async (el) => {
+  el.disabled = true;
+  try {
+    await push.sendTest();
+    toast(t('notifTestSent'), 'send');
+  } catch (e) {
+    toast(e && e.code === 'offline' ? t('errOffline') : e && e.code === 'unavailable' ? t('notifUnavailable') : t('notifFailed'), 'bell');
+  } finally {
+    setTimeout(() => { el.disabled = false; }, 3000);
+  }
+};
+
 registerView('profile', () => {
+  push.prefetchKey();
   const series = weekSeries(10, wkMetric);
   const bars = series.map((w) => ({
     label: String(isoWeek(w.ws)),
@@ -64,6 +139,7 @@ registerView('profile', () => {
       <button class="list-row" data-a="setStep">${icon('sliders')}<span class="lr-main">${t('defaultStep')}</span><span class="muted">${fmtNum(S.settings.step)} kg</span></button>
       <button class="list-row" data-a="toggleWake">${icon('phone')}<span class="lr-main">${t('keepAwake')}</span><span class="switch ${S.settings.wakeLock ? 'on' : ''}"></span></button>
     </div>
+    ${notifSection()}
     <h2 class="list-h">${t('backup')}</h2>
     <div class="list-card">
       <button class="list-row" data-a="backupExport">${icon('download')}<span class="lr-main">${t('backupMake')}<small>${lastBackup ? t('lastBackup', { when: relDay(lastBackup) }) : t('neverBackup')}</small></span>${icon('chevR', 'sm muted')}</button>
