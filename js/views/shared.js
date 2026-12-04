@@ -51,6 +51,62 @@ export async function pickRest(current, title) {
   return actionSheet({ title: title || t('restTime'), options: opts.map((s) => ({ label: fmtRest(s), value: s, checked: s === current })) });
 }
 
+// Tijd kiezen met twee draaiwieltjes: minuten (0–60) en seconden (per 5). Geeft seconden terug, of null.
+const WH = 40; // hoogte van één regel (px), gelijk aan .wh-item in de css
+export function pickMinSec({ title, sub, value = 60, min = 10, max = 3600 }) {
+  const mins = Array.from({ length: Math.floor(max / 60) + 1 }, (_, i) => i);
+  const secs = Array.from({ length: 12 }, (_, i) => i * 5);
+  const v0 = Math.min(max, Math.max(min, Math.round(value / 5) * 5));
+  const col = (key, list, fmt) => `<div class="wheel" data-wheel="${key}" tabindex="0">${list.map((x) => `<div class="wh-item" data-v="${x}">${fmt(x)}</div>`).join('')}</div>`;
+  return new Promise((res) => {
+    const html = `<div class="as-title">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+      <div class="wheels"><div class="wheel-band"></div>
+        ${col('m', mins, (x) => x)}<span class="wheel-unit">min</span>
+        ${col('s', secs, (x) => String(x).padStart(2, '0'))}<span class="wheel-unit">sec</span>
+      </div>
+      <div class="wheel-val" data-wheel-val></div>
+      <div class="pick-btns"><button class="btn secondary" data-a="closeSheet">${t('cancel')}</button><button class="btn primary" data-a="minSecDone">${t('done')}</button></div>`;
+    const wrap = openSheet(html, { cls: 'as minsec', onClose: (v) => res(typeof v === 'number' ? v : null) });
+    const wm = wrap.querySelector('[data-wheel="m"]');
+    const ws = wrap.querySelector('[data-wheel="s"]');
+    const out = wrap.querySelector('[data-wheel-val]');
+    const idx = (el, n) => Math.max(0, Math.min(n - 1, Math.round(el.scrollTop / WH)));
+    const read = () => {
+      const v = mins[idx(wm, mins.length)] * 60 + secs[idx(ws, secs.length)];
+      return Math.min(max, Math.max(min, v));
+    };
+    const mark = () => {
+      [[wm, mins.length], [ws, secs.length]].forEach(([el, n]) => {
+        const i = idx(el, n);
+        el.querySelectorAll('.wh-item').forEach((it, j) => it.classList.toggle('sel', i === j));
+      });
+      const v = read();
+      out.textContent = fmtRest(v);
+    };
+    [wm, ws].forEach((el) => {
+      el.addEventListener('scroll', mark, { passive: true });
+      // Tik op een regel = die kiezen
+      el.addEventListener('click', (e) => {
+        const it = e.target.closest('.wh-item');
+        if (it) el.scrollTo({ top: [...el.children].indexOf(it) * WH, behavior: 'smooth' });
+      });
+      // Pijltjestoetsen (zonder touchscreen)
+      el.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        el.scrollTo({ top: el.scrollTop + (e.key === 'ArrowDown' ? WH : -WH), behavior: 'smooth' });
+      });
+    });
+    requestAnimationFrame(() => {
+      wm.scrollTop = Math.floor(v0 / 60) * WH;
+      ws.scrollTop = ((v0 % 60) / 5) * WH;
+      mark();
+    });
+    pickMinSec.read = read;
+  });
+}
+A.minSecDone = () => closeSheet(pickMinSec.read ? pickMinSec.read() : null);
+
 // ---------- Oefening kiezen ----------
 let pk = null;
 

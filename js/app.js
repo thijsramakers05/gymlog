@@ -87,10 +87,11 @@ async function init() {
   if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').catch(() => {});
   // Tik op een melding terwijl Gymbie al open was → naar het juiste scherm
   listenForClicks((hash) => {
-    const name = hash.replace(/^#\/?/, '');
-    if (!/^[a-z]+$/.test(name) || route.name === name) return;
-    if (name === 'workout' && !S.active) return;
-    go(name);
+    const path = hash.replace(/^#\/?/, '');
+    if (!/^[a-z]+(\/[A-Za-z0-9_-]{1,100}){0,4}$/.test(path)) return;
+    if (location.hash.replace(/^#\/?/, '') === path) return;
+    if (path === 'workout' && !S.active) return;
+    go(path);
   });
   ensurePush();
 }

@@ -11,6 +11,9 @@ import { actionSheet, choose, confirmDialog, promptText, toast } from '../ui.js'
 import { openPicker, openMetaEditor, pickGym, pickRest, metaChips } from './shared.js';
 import { exThumb } from '../visual.js';
 import { syncTimers } from '../push.js';
+import * as cloud from '../cloud.js';
+import * as fr from '../friends.js';
+import { pickFriends, afterFinish } from './social.js';
 
 const W = () => S.active;
 
@@ -157,6 +160,27 @@ function restBar() {
     <button class="rb-btn skip" data-a="restStop">${t('skip')}</button></div>`;
 }
 
+// "Samen met…": vrienden met wie je traint (na afronden krijgen ze een verzoek om te koppelen)
+function togetherChip(w) {
+  if (!cloud.loggedIn()) return '';
+  const ids = (w.together || []).filter((id) => fr.isFriend(id));
+  if (!ids.length && !fr.friendIds().length) return '';
+  const label = ids.length ? ids.map((id) => fr.nameOf(id).split(' ')[0]).join(', ') : t('togetherShort');
+  return `<button class="gym-chip small tog-chip ${ids.length ? 'on' : ''}" data-a="woTogether" aria-label="${t('togetherPick')}">${icon(ids.length ? 'users' : 'userPlus')}<span>${esc(label)}</span></button>`;
+}
+
+A.woTogether = async () => {
+  const w = W();
+  if (!w) return;
+  await fr.loadAll();
+  if (!fr.friendIds().length) { toast(t('togetherNoFriends')); return; }
+  const ids = await pickFriends({ title: t('togetherPick'), sub: t('togetherPickSubLive'), selected: w.together || [] });
+  if (ids == null || !S.active) return;
+  S.active.together = ids;
+  saveActiveSoon();
+  render();
+};
+
 registerView('workout', () => {
   const w = W();
   if (!w) { setTimeout(() => go('home', true), 0); return ''; }
@@ -166,7 +190,7 @@ registerView('workout', () => {
       <button class="wo-title" data-a="woRename"><span class="wo-name">${esc(w.name)}</span><span class="wo-time" data-tick="el">${fmtDur(Date.now() - w.start)}</span></button>
       <button class="btn small primary" data-a="woFinish">${t('finish')}</button>
     </header>
-    <div class="wo-meta"><button class="gym-chip small" data-a="woGym">${icon('pin')}<span>${esc(gymName(w.gymId) || t('noGym'))}</span>${icon('chevD', 'sm')}</button><span class="muted small" data-progress>${progressText()}</span></div>
+    <div class="wo-meta"><button class="gym-chip small" data-a="woGym">${icon('pin')}<span>${esc(gymName(w.gymId) || t('noGym'))}</span>${icon('chevD', 'sm')}</button>${togetherChip(w)}<span class="muted small" data-progress>${progressText()}</span></div>
     ${w.items.map((it) => cardHTML(it, ss)).join('') || `<div class="empty card"><p class="muted">${t('emptyWorkoutText')}</p></div>`}
     <button class="btn btn-block secondary" data-a="woAddEx">${icon('plus')} ${t('addExercise')}</button>
     <button class="btn btn-block danger-ghost" data-a="woCancel">${t('cancelWorkout')}</button>
@@ -891,6 +915,8 @@ A.woFinish = async () => {
   }
   await putSession(session);
   const prs = session.items.reduce((n, it) => n + it.sets.filter((s) => s.pr).length, 0);
+  const together = (w.together || []).filter((id) => fr.isFriend(id));
+  if (together.length) fr.queueTogether(session, together);
   S.active = null;
   await persist('active');
   syncTimers(true);
@@ -898,4 +924,6 @@ A.woFinish = async () => {
   document.body.classList.remove('resting');
   toast(prs ? t('savedWithPRs', { n: prs }) : t('workoutSaved'), prs ? 'trophy' : 'check');
   go('history', true);
+  // Samen getraind? Verzoeken versturen en vragen naar vrienden die tegelijk trainden
+  setTimeout(() => afterFinish(session, together), 1200);
 };

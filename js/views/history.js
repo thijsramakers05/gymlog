@@ -8,6 +8,8 @@ import { navBar, notFound, metaChips, stationChip } from './shared.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { locale } from '../util.js';
 import { R } from '../friends.js';
+import { myId } from '../cloud.js';
+import { commentsSection, afterComments, commentCount, togetherLine, togetherOwn, tagFriends } from './social.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -49,9 +51,11 @@ function sessionCard(s) {
   const st = sessionStats(s);
   const shown = s.items.slice(0, 6);
   const kn = (R.bySession.get(s.id) || []).length;
+  const cn = myId() ? commentCount(myId(), s.id) : 0;
   return `<div class="card sess" data-a="openSession" data-id="${s.id}">
     <div class="sess-top"><div><div class="sess-name">${esc(s.name)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
-      <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
+      <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
+    ${myId() ? togetherLine(myId(), s.id) : ''}
     <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span></div>
     <div class="sess-ex">${shown.map((it) => `<div><span class="muted">${it.sets.length} ×</span> ${esc(exName(it.exerciseId))}</div>`).join('')}${s.items.length > shown.length ? `<div class="muted">+ ${s.items.length - shown.length}</div>` : ''}</div>
   </div>`;
@@ -85,7 +89,10 @@ A.calDay = (el) => {
   render();
 };
 A.calClear = () => { selDay = null; render(); };
-A.openSession = (el) => go('session/' + el.dataset.id);
+A.openSession = (el) => {
+  go('session/' + el.dataset.id);
+  if (el.dataset.cmt) setTimeout(() => A.toComments(), 350);
+};
 
 // ---------- Detail ----------
 let editing = null;
@@ -117,6 +124,7 @@ registerView('session', (id) => {
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">PR's</div></div>
     </div>
     ${kudosLine(s.id)}
+    ${togetherOwn(s)}
     ${s.items.map((it, ii) => `<div class="card">
       <button class="ex-name" data-a="openEx" data-id="${it.exerciseId}">${esc(exName(it.exerciseId))}</button>
       ${metaChips(it.meta, stationChip(itemStation(s.gymId, it)))}
@@ -125,8 +133,9 @@ registerView('session', (id) => {
         ${ed ? `<span class="hs-edit"><input class="in" inputmode="decimal" data-in="hsKg" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${fmtNum(x.kg)}"><span>×</span><input class="in" inputmode="numeric" data-in="hsReps" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x.reps != null ? x.reps : ''}"><button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`
           : `<span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}`}
         </div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
-    </div>`).join('')}`;
-}, { tab: 'history' });
+    </div>`).join('')}
+    ${s.imported ? '' : commentsSection(myId(), s.id)}`;
+}, { tab: 'history', after: afterComments });
 
 const saveEdit = debounce((s) => putSession(s), 400);
 const hsRef = (el) => {
@@ -151,11 +160,14 @@ A.sessMenu = async (el) => {
     title: s.name,
     options: [
       { label: t('editSets'), value: 'edit', icon: 'note' },
+      ...(myId() && !s.imported ? [{ label: t('togetherTag'), value: 'together', icon: 'users' }] : []),
       { label: t('saveAsTpl'), value: 'tpl', icon: 'copy' },
       { label: t('deleteSession'), value: 'del', icon: 'trash', danger: true },
     ],
   });
-  if (v === 'edit') { editing = s.id; render(); } else if (v === 'tpl') {
+  if (v === 'edit') { editing = s.id; render(); } else if (v === 'together') {
+    tagFriends(s);
+  } else if (v === 'tpl') {
     const nt = { id: uid(), name: s.name, gymId: s.gymId || null, note: '', items: s.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, supersetId: it.supersetId || null, sets: it.sets.map((x) => ({ type: x.type })) })) };
     S.templates.push(nt);
     persist('templates');

@@ -2,6 +2,7 @@
 import { rest, rpc, myId, loggedIn, storageBlob, photoPathFor, onSynced } from './cloud.js';
 import { setBadge, render, route } from './core.js';
 import { t } from './i18n.js';
+import { S } from './store.js';
 
 export const SHARE_KEYS = ['sessions', 'templates', 'meta', 'photos', 'bodyweight'];
 export const DEFAULT_SHARE = { sessions: true, templates: true, meta: false, photos: false, bodyweight: false };
@@ -15,6 +16,10 @@ function ensureOwner() {
     Object.assign(F, blank());
     K.clear();
     Object.assign(R, { list: [], bySession: new Map(), loadedAt: 0 });
+    SS.clear();
+    C.clear();
+    Object.assign(CI, { list: [], loadedAt: 0 });
+    Object.assign(T, { list: [], loadedAt: 0 });
     setBadge('friends', 0);
   }
 }
@@ -84,8 +89,14 @@ export function loadAll(force) {
         F.stats = {};
         F.feed = [];
       }
-      // Ook zonder vrienden: kudos van vroeger blijven zichtbaar in je eigen historie
-      await loadReceived().catch(() => {});
+      // Ook zonder vrienden: kudos, reacties en koppelingen van vroeger blijven zichtbaar in je eigen historie
+      await flushTogetherQueue().catch(() => {});
+      await Promise.all([
+        loadReceived().catch(() => {}),
+        loadInbox().catch(() => {}),
+        loadTogether().catch(() => {}),
+        loadSocial([...(F.feed || []).map((x) => [x.user_id, x.id]), ...ownPairs()]).catch(() => {}),
+      ]);
       F.loadedAt = Date.now();
       F.error = null;
     } catch (e) {
@@ -115,7 +126,8 @@ export function loadFriend(id, force) {
       d.bodyweight = of('bodyweight').map((r) => r.data).sort((a, b) => a.t - b.t);
       d.meta = Object.fromEntries(of('meta').map((r) => [r.id, r.data]));
       d.photos = new Set(of('photo').map((r) => r.id));
-      await loadKudos(d.sessions.slice(0, 50).map((s) => [id, s.id])).catch(() => {});
+      const pairs = d.sessions.slice(0, 50).map((s) => [id, s.id]);
+      await Promise.all([loadKudos(pairs).catch(() => {}), loadSocial(pairs).catch(() => {})]);
       d.full = true;
       d.loadedAt = Date.now();
       d.error = null;
@@ -251,7 +263,155 @@ export function markKudosSeen() {
   if (newest > kudosSeenAt()) localStorage.setItem(seenKey(), String(newest));
   updateBadge();
 }
-export const updateBadge = () => setBadge('friends', pendingIn().length + unseenKudos());
+export const updateBadge = () => setBadge('friends', pendingIn().length + unseenKudos() + unseenComments() + togetherIn().length);
+
+// ---------- Reacties en samen trainen: samenvatting per workout ----------
+// SS: "eigenaar/sessie" → { comments, partners: [{ id, user_id, session_id, name }] }
+export const SS = new Map();
+export const socialOf = (owner, sid) => SS.get(kKey(owner, sid)) || null;
+const ownPairs = () => S.sessions.filter((s) => !s.imported).sort((a, b) => b.start - a.start).slice(0, 150).map((s) => [myId(), s.id]);
+
+export async function loadSocial(pairs) {
+  const list = pairs.slice(0, 300);
+  if (!list.length) return;
+  const rows = await rpc('social_summary', { p_owners: list.map((p) => p[0]), p_ids: list.map((p) => p[1]) });
+  list.forEach(([o, s]) => SS.set(kKey(o, s), { comments: 0, partners: [] }));
+  (rows || []).forEach((r) => SS.set(kKey(r.owner, r.session_id), { comments: r.comments || 0, partners: Array.isArray(r.partners) ? r.partners : [] }));
+}
+
+// ---------- Reacties onder één workout ----------
+export const C = new Map(); // "eigenaar/sessie" → { list, loadedAt, loading, error }
+export const threadOf = (owner, sid) => C.get(kKey(owner, sid)) || null;
+
+export function loadThread(owner, sid, force) {
+  const key = kKey(owner, sid);
+  const th = C.get(key) || { list: null, loadedAt: 0, loading: null, error: null };
+  C.set(key, th);
+  if (th.loading) return force ? th.loading.then(() => loadThread(owner, sid, true)) : th.loading;
+  if (!force && th.list && Date.now() - th.loadedAt < 20000) return Promise.resolve();
+  th.loading = (async () => {
+    try {
+      th.list = (await rpc('comments_for', { p_owner: owner, p_session: sid })) || [];
+      th.loadedAt = Date.now();
+      th.error = null;
+      const ss = SS.get(key) || { comments: 0, partners: [] };
+      SS.set(key, { ...ss, comments: th.list.length });
+    } catch (e) {
+      th.error = e;
+    } finally {
+      th.loading = null;
+    }
+  })();
+  return th.loading;
+}
+
+export async function addComment(owner, sid, body, parent) {
+  await rpc('comment_add', { p_owner: owner, p_session: sid, p_body: body, p_parent: parent || null });
+  await loadThread(owner, sid, true);
+}
+export async function editComment(owner, sid, id, body) {
+  await rpc('comment_edit', { p_id: id, p_body: body });
+  await loadThread(owner, sid, true);
+}
+export async function deleteComment(owner, sid, id) {
+  await rpc('comment_delete', { p_id: id });
+  CI.list = CI.list.filter((c) => c.id !== id);
+  updateBadge();
+  await loadThread(owner, sid, true);
+}
+// Duimpje: optimistisch, bij een fout terugdraaien
+export async function likeComment(owner, sid, id) {
+  const th = threadOf(owner, sid);
+  const c = th && th.list && th.list.find((x) => x.id === id);
+  if (!c) return false;
+  const prev = { liked: c.liked, likes: c.likes };
+  const on = !c.liked;
+  c.liked = on;
+  c.likes = Math.max(0, (c.likes || 0) + (on ? 1 : -1));
+  try {
+    await rpc('comment_like', { p_id: id, p_on: on });
+  } catch (e) {
+    Object.assign(c, prev);
+    throw e;
+  }
+  return on;
+}
+
+// Reacties voor jou (op je workouts + antwoorden op jouw reacties)
+export const CI = { list: [], loadedAt: 0 };
+export async function loadInbox() {
+  CI.list = (await rpc('comment_inbox', { lim: 100 })) || [];
+  CI.loadedAt = Date.now();
+}
+const cSeenKey = () => 'gymbie-comments-seen-' + myId();
+export const commentsSeenAt = () => +localStorage.getItem(cSeenKey()) || 0;
+export const unseenComments = () => { const s = commentsSeenAt(); return CI.list.filter((c) => Date.parse(c.created_at) > s).length; };
+export function markCommentsSeen() {
+  if (!CI.list.length) return;
+  const newest = Math.max(...CI.list.map((c) => Date.parse(c.created_at) || 0));
+  if (newest > commentsSeenAt()) localStorage.setItem(cSeenKey(), String(newest));
+  updateBadge();
+}
+
+// ---------- Samen trainen ----------
+export const T = { list: [], loadedAt: 0 };
+export async function loadTogether() {
+  T.list = (await rpc('together_mine')) || [];
+  T.loadedAt = Date.now();
+}
+export const togetherIn = () => T.list.filter((g) => g.status === 'pending' && g.b_user === myId());
+export const togetherOut = (sid) => T.list.filter((g) => g.status === 'pending' && g.a_user === myId() && (!sid || g.a_session === sid));
+
+const sessArgs = (s) => ({ p_session: s.id, p_start: Math.round(s.start), p_end: Math.round(Math.max(s.end || s.start, s.start)), p_name: (s.name || '').slice(0, 100) });
+
+export async function inviteTogether(s, ids) {
+  if (!ids.length) return 0;
+  const n = await rpc('together_invite', { ...sessArgs(s), p_friends: ids });
+  await Promise.all([loadTogether().catch(() => {}), loadSocial([[myId(), s.id]]).catch(() => {})]);
+  updateBadge();
+  return n;
+}
+export async function answerTogether(g, accept, s) {
+  const ok = await rpc('together_answer', accept ? { p_id: g.id, p_accept: true, ...sessArgs(s) } : { p_id: g.id, p_accept: false });
+  await Promise.all([loadTogether().catch(() => {}), s ? loadSocial([[myId(), s.id]]).catch(() => {}) : null]);
+  updateBadge();
+  return ok;
+}
+export async function removeTogether(id, s) {
+  await rpc('together_remove', { p_id: id });
+  await Promise.all([loadTogether().catch(() => {}), s ? loadSocial([[myId(), s.id]]).catch(() => {}) : null]);
+  updateBadge();
+}
+export const suggestTogether = (s) => rpc('together_suggest', { p_start: Math.round(s.start), p_end: Math.round(s.end || s.start) });
+
+// Tijdens de workout gekozen trainingsmaatjes: na afronden versturen (en opnieuw proberen als je offline was)
+const qKey = () => 'gymbie-together-queue-' + myId();
+const readQueue = () => { try { return JSON.parse(localStorage.getItem(qKey()) || '[]'); } catch (e) { return []; } };
+export function queueTogether(s, ids) {
+  if (!ids.length || !myId()) return;
+  const q = readQueue().filter((x) => x.id !== s.id);
+  q.push({ id: s.id, start: s.start, end: s.end, name: s.name, friends: ids });
+  localStorage.setItem(qKey(), JSON.stringify(q));
+}
+let flushing = null;
+export function flushTogetherQueue() {
+  if (flushing || !loggedIn()) return flushing || Promise.resolve(0);
+  flushing = (async () => {
+    let sent = 0;
+    for (const item of readQueue()) {
+      try {
+        await rpc('together_invite', { ...sessArgs(item), p_friends: item.friends });
+        sent++;
+      } catch (e) {
+        if (e.code === 'offline') break; // later nog eens
+      }
+      localStorage.setItem(qKey(), JSON.stringify(readQueue().filter((x) => x.id !== item.id)));
+    }
+    if (sent) await loadTogether().catch(() => {});
+    return sent;
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
 
 // "Jij, Anna en nog 2"
 export function kudosText(k) {
@@ -278,7 +438,7 @@ export async function friendPhotoUrl(friendId, key) {
 // Na elke synchronisatie de vriendenlijst (en het bolletje) bijwerken
 onSynced(() => {
   loadAll().then(() => {
-    if (['friends', 'friend', 'history', 'session'].includes(route.name)) {
+    if (['friends', 'friend', 'history', 'session', 'fsession', 'duo'].includes(route.name)) {
       const el = document.activeElement;
       if (!(el && el.matches && el.matches('input, textarea'))) render();
     }

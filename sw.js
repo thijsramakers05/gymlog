@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.6.0';
+const VERSION = 'gymlog-v1.7.0';
 const ASSETS = [
   './',
   'index.html',
@@ -21,6 +21,7 @@ const ASSETS = [
   'js/friends.js',
   'js/push.js',
   'js/views/friends.js',
+  'js/views/social.js',
   'js/views/account.js',
   'js/views/shared.js',
   'js/views/home.js',
@@ -63,18 +64,21 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-// ---------- Pushmeldingen (rust voorbij, te lange pauze, test) ----------
+// ---------- Pushmeldingen (rust voorbij, pauze, Doomscroll, test, reacties, kudos) ----------
 // iOS eist dat elke push een zichtbare melding geeft, dus altijd showNotification.
+const HASH_OK = /^#\/([a-z]+(\/[A-Za-z0-9_-]{1,100}){0,4})?$/;
+const TAGS = { rest: 'gymbie-workout', pause: 'gymbie-workout', doom: 'gymbie-workout', test: 'gymbie-test' };
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
-  const kind = ['rest', 'pause', 'test'].includes(d.kind) ? d.kind : 'misc';
   const title = typeof d.title === 'string' && d.title ? d.title.slice(0, 100) : 'Gymbie';
   const body = typeof d.body === 'string' ? d.body.slice(0, 300) : '';
-  const hash = typeof d.url === 'string' && /^#\/[a-z]*$/.test(d.url) ? d.url : '#/';
+  const hash = typeof d.url === 'string' && HASH_OK.test(d.url) ? d.url : '#/';
+  // Een nieuwe workoutmelding vervangt de vorige; reacties en kudos blijven allemaal staan
+  const tag = TAGS[d.kind] || 'gymbie-' + Date.now() + Math.random().toString(36).slice(2, 6);
   e.waitUntil(self.registration.showNotification(title, {
     body,
-    tag: kind === 'test' ? 'gymbie-test' : 'gymbie-workout', // nieuwe workoutmelding vervangt de vorige
+    tag,
     renotify: true,
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
@@ -86,7 +90,7 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const data = e.notification.data || {};
-  const hash = typeof data.hash === 'string' && /^#\/[a-z]*$/.test(data.hash) ? data.hash : '#/';
+  const hash = typeof data.hash === 'string' && HASH_OK.test(data.hash) ? data.hash : '#/';
   e.waitUntil((async () => {
     const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = list.find((x) => x.url.startsWith(self.registration.scope)) || list[0];

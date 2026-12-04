@@ -1,17 +1,17 @@
 // Profiel: volume per week, spiergroepen, lichaamsgewicht, instellingen, gyms, back-up.
 import { S, persist, exportData, replaceAll } from '../store.js';
-import { A, CH, registerView, render, go } from '../core.js';
+import { A, IN, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtNum, parseNum, fmtBig, fmtDate, relDay, isoWeek, weekStart, addDays, todayStr, dateStrToTs, fmtRest } from '../util.js';
 import { weekSeries, muscleSets, invalidateEx, ensureLibrary } from '../logic.js';
-import { navBar, muscleLabel, pickRest } from './shared.js';
+import { navBar, muscleLabel, pickRest, pickMinSec } from './shared.js';
 import { columnChart, lineChart } from '../charts.js';
 import { statTiles } from './history.js';
 import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 let wkMetric = 'sets';
 let mWeek = weekStart(Date.now());
@@ -42,14 +42,32 @@ function notifSection() {
     const on = st === 'on';
     rows = `<button class="list-row" data-a="notifToggle">${icon('bell')}<span class="lr-main">${t('notifMain')}<small>${t(on ? 'notifOnSub' : 'notifOffSub')}</small></span><span class="switch ${on ? 'on' : ''}"></span></button>`;
     if (on) {
-      rows += `<button class="list-row" data-a="notifRest">${icon('timer')}<span class="lr-main">${t('notifRest')}<small>${t('notifRestSub')}</small></span><span class="switch ${n.rest ? 'on' : ''}"></span></button>
-        <button class="list-row" data-a="notifPause">${icon('clock')}<span class="lr-main">${t('notifPause')}<small>${t('notifPauseSub', { min: n.pauseMin })}</small></span><span class="switch ${n.pause ? 'on' : ''}"></span></button>
-        ${n.pause ? `<button class="list-row" data-a="notifPauseMin">${icon('sliders')}<span class="lr-main">${t('notifPauseAfter')}</span><span class="muted">${n.pauseMin} min</span>${icon('chevR', 'sm muted')}</button>` : ''}
-        <button class="list-row" data-a="notifTest">${icon('send')}<span class="lr-main">${t('notifTest')}<small>${t('notifTestSub')}</small></span></button>`;
+      const same = n.pause && n.doom && n.pauseSec === n.doomSec;
+      const pv = push.doomPreview(n.doomSec);
+      const workout = `<button class="list-row" data-a="notifRest">${icon('timer')}<span class="lr-main">${t('notifRest')}<small>${t('notifRestSub')}</small></span><span class="switch ${n.rest ? 'on' : ''}"></span></button>
+        <button class="list-row" data-a="notifPause">${icon('clock')}<span class="lr-main">${t('notifPause')}<small>${t('notifPauseSub', { min: push.minText(n.pauseSec) })}</small></span><span class="switch ${n.pause ? 'on' : ''}"></span></button>
+        ${n.pause ? `<button class="list-row sub" data-a="notifPauseTime">${icon('sliders')}<span class="lr-main">${t('notifPauseAfter')}</span><span class="muted">${fmtRest(n.pauseSec)}</span>${icon('chevR', 'sm muted')}</button>` : ''}
+        <button class="list-row" data-a="notifDoom">${icon('phone')}<span class="lr-main">${t('notifDoom')}<small>${t('notifDoomSub')}</small></span><span class="switch ${n.doom ? 'on' : ''}"></span></button>
+        ${n.doom ? `<button class="list-row sub" data-a="notifDoomTime">${icon('sliders')}<span class="lr-main">${t('notifDoomAfter')}${same ? `<small>${t('notifDoomSame')}</small>` : ''}</span><span class="muted">${fmtRest(n.doomSec)}</span>${icon('chevR', 'sm muted')}</button>
+        <button class="list-row sub" data-a="notifDoomText">${icon('note')}<span class="lr-main">${t('notifDoomText')}<small>${t(n.doomTitle || n.doomBody ? 'notifDoomOwn' : 'notifDoomStd')}</small></span>${icon('chevR', 'sm muted')}</button>
+        <div class="list-row sub col"><span class="muted small">${t('notifPreview')}</span>${notifBubble(pv)}</div>
+        <button class="list-row sub" data-a="notifDoomTest">${icon('send')}<span class="lr-main">${t('notifDoomTest')}<small>${t('notifTestSub')}</small></span></button>` : ''}`;
+      const social = `<button class="list-row" data-a="notifComment">${icon('chat')}<span class="lr-main">${t('notifComments')}<small>${t('notifCommentsSub')}</small></span><span class="switch ${n.comment ? 'on' : ''}"></span></button>
+        <button class="list-row" data-a="notifKudos">${icon('thumb')}<span class="lr-main">${t('notifKudos')}<small>${t('notifKudosSub')}</small></span><span class="switch ${n.kudos ? 'on' : ''}"></span></button>`;
+      rows += `<button class="list-row" data-a="notifTest">${icon('send')}<span class="lr-main">${t('notifTest')}<small>${t('notifTestSub')}</small></span></button>`;
+      const hint = `<p class="hint">${t('notifHint')}</p>`;
+      return `<h2 class="list-h">${t('notifications')}</h2><div class="list-card">${rows}</div>
+        <h2 class="list-h">${t('notifWorkoutH')}</h2><div class="list-card">${workout}</div>
+        <h2 class="list-h">${t('notifFriendsH')}</h2><div class="list-card">${social}</div>${hint}`;
     }
   }
   const hint = st === 'on' || st === 'off' ? `<p class="hint">${t('notifHint')}</p>` : '';
   return `<h2 class="list-h">${t('notifications')}</h2><div class="list-card">${rows}</div>${hint}`;
+}
+
+// Zo ziet de melding eruit op je vergrendelscherm
+function notifBubble(m) {
+  return `<div class="notif-bubble"><img src="icons/icon-192.png" alt=""><div class="nb-main"><div class="nb-top"><b>${esc(m.title)}</b><small>${t('agoNow')}</small></div><span>${esc(m.body)}</span></div></div>`;
 }
 
 let notifBusy = false;
@@ -76,29 +94,89 @@ A.notifToggle = async () => {
 };
 A.notifRest = () => { push.setNotif({ rest: !push.notif().rest }); push.syncTimers(true); render(); };
 A.notifPause = () => { push.setNotif({ pause: !push.notif().pause }); push.syncTimers(true); render(); };
-A.notifPauseMin = async () => {
-  const cur = push.notif().pauseMin;
-  const opts = push.PAUSE_OPTIONS.map((m) => ({ label: m + ' min', value: m, checked: m === cur }));
-  if (!push.PAUSE_OPTIONS.includes(cur)) opts.push({ label: cur + ' min', value: cur, checked: true });
-  opts.push({ label: t('notifPauseOther'), value: 'other' });
-  let v = await actionSheet({ title: t('notifPauseAfter'), options: opts });
-  if (v === 'other') {
-    const s = await promptText({ title: t('notifPauseAsk'), value: String(cur), inputmode: 'numeric' });
-    v = s == null ? null : Math.round(parseNum(s));
-    if (v != null && !(v >= 1 && v <= 120)) v = null;
-  }
-  if (v) { push.setNotif({ pauseMin: v }); push.syncTimers(true); render(); }
+A.notifPauseTime = async () => {
+  const v = await pickMinSec({ title: t('notifPauseAfter'), sub: t('notifTimeSub'), value: push.notif().pauseSec });
+  if (v) { push.setNotif({ pauseSec: v }); push.syncTimers(true); render(); }
 };
-A.notifTest = async (el) => {
+A.notifDoom = () => { push.setNotif({ doom: !push.notif().doom }); push.syncTimers(true); render(); };
+A.notifDoomTime = async () => {
+  const v = await pickMinSec({ title: t('notifDoomAfter'), sub: t('notifTimeSub'), value: push.notif().doomSec });
+  if (v) { push.setNotif({ doomSec: v }); push.syncTimers(true); render(); }
+};
+A.notifComment = () => { push.setNotif({ comment: !push.notif().comment }); push.syncPrefs(); render(); };
+A.notifKudos = () => { push.setNotif({ kudos: !push.notif().kudos }); push.syncPrefs(); render(); };
+
+async function sendTestWith(el, custom) {
   el.disabled = true;
   try {
-    await push.sendTest();
+    await push.sendTest(custom);
     toast(t('notifTestSent'), 'send');
   } catch (e) {
     toast(e && e.code === 'offline' ? t('errOffline') : e && e.code === 'unavailable' ? t('notifUnavailable') : t('notifFailed'), 'bell');
   } finally {
     setTimeout(() => { el.disabled = false; }, 3000);
   }
+}
+A.notifTest = (el) => sendTestWith(el);
+A.notifDoomTest = (el) => sendTestWith(el, push.doomPreview(push.notif().doomSec));
+
+// Tekst van de Doomscroll-melding: titel + tekst, met invullers en een live voorbeeld
+let doomField = 'body';
+function doomEditorHTML() {
+  const n = push.notif();
+  const tpl = push.doomTemplate();
+  const chips = [['{min}', 'doomVarMin'], [t('doomVarNextTok'), 'doomVarNext'], [t('doomVarExTok'), 'doomVarEx']];
+  return `<div class="as-title">${t('notifDoomText')}</div>
+    <div class="doom-ed">
+      <label class="field"><span>${t('doomTitleL')}</span><input id="doom-title" maxlength="80" value="${esc(tpl.title)}" data-in="doomEdit" data-f="title" autocomplete="off"></label>
+      <label class="field"><span>${t('doomBodyL')}</span><textarea id="doom-body" class="in" rows="3" maxlength="200" data-in="doomEdit" data-f="body">${esc(tpl.body)}</textarea></label>
+      <div class="doom-vars"><span class="muted small">${t('doomVarsL')}</span>${chips.map(([tok, k]) => `<button class="chip" data-a="doomVar" data-tok="${esc(tok)}" title="${esc(t(k))}">${esc(tok)}</button>`).join('')}</div>
+      <p class="hint">${chips.map(([tok, k]) => `<b>${esc(tok)}</b> ${esc(t(k))}`).join(' · ')}</p>
+      <span class="muted small">${t('notifPreview')}</span>
+      <div data-doom-preview>${notifBubble(push.doomPreview(n.doomSec))}</div>
+    </div>
+    <div class="pick-btns"><button class="btn secondary" data-a="doomReset">${t('doomReset')}</button><button class="btn primary" data-a="closeSheet">${t('done')}</button></div>`;
+}
+const refreshDoomPreview = () => {
+  const box = document.querySelector('[data-doom-preview]');
+  if (box) box.innerHTML = notifBubble(push.doomPreview(push.notif().doomSec));
+};
+A.notifDoomText = () => {
+  doomField = 'body';
+  openSheet(doomEditorHTML(), { cls: 'as doom-sheet', onClose: () => { push.syncTimers(true); render(); } });
+};
+IN.doomEdit = (el) => {
+  doomField = el.dataset.f;
+  const def = el.dataset.f === 'title' ? t('doomDefTitle') : t('doomDefBody');
+  const v = el.value;
+  // Gelijk aan de standaardtekst = niets eigens bewaren (dan volgt hij de taal van de app)
+  push.setNotif(el.dataset.f === 'title' ? { doomTitle: v.trim() === def ? '' : v } : { doomBody: v.trim() === def ? '' : v });
+  refreshDoomPreview();
+};
+document.addEventListener('focusin', (e) => {
+  if (e.target && e.target.dataset && e.target.dataset.in === 'doomEdit') doomField = e.target.dataset.f;
+});
+A.doomVar = (el) => {
+  const input = document.getElementById(doomField === 'title' ? 'doom-title' : 'doom-body');
+  if (!input) return;
+  const tok = el.dataset.tok;
+  const s = input.selectionStart != null ? input.selectionStart : input.value.length;
+  const e = input.selectionEnd != null ? input.selectionEnd : s;
+  const before = input.value.slice(0, s);
+  const sep = before && !/\s$/.test(before) ? ' ' : '';
+  input.value = (before + sep + tok + input.value.slice(e)).slice(0, +input.maxLength || 200);
+  const pos = Math.min(input.value.length, before.length + sep.length + tok.length);
+  input.focus();
+  try { input.setSelectionRange(pos, pos); } catch (err) { /* geen selectie */ }
+  IN.doomEdit(input);
+};
+A.doomReset = () => {
+  push.setNotif({ doomTitle: '', doomBody: '' });
+  const ti = document.getElementById('doom-title');
+  const bo = document.getElementById('doom-body');
+  if (ti) ti.value = t('doomDefTitle');
+  if (bo) bo.value = t('doomDefBody');
+  refreshDoomPreview();
 };
 
 registerView('profile', () => {
@@ -164,6 +242,8 @@ A.setLang = (el) => {
   S.settings.lang = el.dataset.l;
   document.documentElement.lang = S.settings.lang;
   persist('settings');
+  push.syncPrefs(); // taal van meldingen over reacties en kudos
+  push.syncTimers(true);
   render();
 };
 A.togglePrevGym = () => { S.settings.prevByGym = !S.settings.prevByGym; persist('settings'); render(); };

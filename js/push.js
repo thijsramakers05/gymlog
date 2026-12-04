@@ -8,12 +8,30 @@ import { t } from './i18n.js';
 import { exName } from './logic.js';
 import { fmtNum } from './util.js';
 
-const DEFAULTS = { on: false, rest: true, pause: true, pauseMin: 4 };
-export const PAUSE_OPTIONS = [2, 3, 4, 5, 6, 8, 10, 15, 20];
-export const notif = () => ({ ...DEFAULTS, ...(S.settings.notif || {}) });
+// Tijden in seconden. doomTitle/doomBody leeg = standaardtekst (in de taal van de app).
+const DEFAULTS = {
+  on: false, rest: true, pause: true, pauseSec: 240,
+  doom: false, doomSec: 300, doomTitle: '', doomBody: '',
+  comment: true, kudos: true,
+};
+export const notif = () => {
+  const saved = S.settings.notif || {};
+  const n = { ...DEFAULTS, ...saved };
+  if (saved.pauseSec == null && saved.pauseMin) n.pauseSec = saved.pauseMin * 60; // van 1.6.0 (hele minuten)
+  delete n.pauseMin;
+  return n;
+};
 export function setNotif(patch) {
   S.settings.notif = { ...notif(), ...patch };
   persist('settings');
+}
+
+// 80 → "1:20", 240 → "4"
+export function minText(sec) {
+  const s = Math.max(0, Math.round(sec / 5) * 5);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r ? `${m}:${String(r).padStart(2, '0')}` : String(m);
 }
 
 export const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -72,9 +90,17 @@ async function subscription(key) {
   return sub;
 }
 
+// Voorkeuren van dit toestel gaan mee naar de server (reacties/kudos aan of uit, taal van de meldingen)
+const prefs = () => { const n = notif(); return { comment: !!n.comment, kudos: !!n.kudos, lang: S.settings.lang === 'en' ? 'en' : 'nl' }; };
 async function register(sub) {
   const j = sub.toJSON();
-  await cloud.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  await cloud.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_prefs: prefs() });
+}
+
+// Na het wisselen van reacties/kudos of taal: opnieuw doorgeven
+export async function syncPrefs() {
+  if (!canSend()) return;
+  try { await register(await subscription(await publicKey())); } catch (e) { ensured = false; }
 }
 
 // Aanzetten: moet direct vanuit een tik gebeuren (iOS vraagt dan om toestemming)
@@ -160,12 +186,39 @@ export function nextText(w) {
   return parts.join(' · ');
 }
 
+// ---------- Doomscroll-melding: eigen tekst met invullers ----------
+export const doomTemplate = () => {
+  const n = notif();
+  return { title: n.doomTitle || t('doomDefTitle'), body: n.doomBody || t('doomDefBody') };
+};
+// {min} = tijd sinds je laatste set, {volgende}/{next} = volgende set, {oefening}/{exercise} = volgende oefening
+export function fillDoom(text, vals) {
+  return String(text || '').replace(/\{(min|volgende|next|oefening|exercise)\}/gi, (_, k) => {
+    const key = k.toLowerCase();
+    if (key === 'min') return vals.min;
+    if (key === 'volgende' || key === 'next') return vals.next;
+    return vals.ex;
+  }).replace(/\s+/g, ' ').trim();
+}
+function doomVals(w, sec) {
+  const n = nextSet(w);
+  let ex = n ? exName(n.it.exerciseId) : '';
+  if (!ex && w.items.length) ex = exName(w.items[w.items.length - 1].exerciseId);
+  return { min: minText(sec), next: nextText(w) || t('doomNextDone'), ex };
+}
+// Voorbeeld voor de instellingen (met je lopende workout als die er is)
+export function doomPreview(sec) {
+  const tpl = doomTemplate();
+  const vals = S.active ? doomVals(S.active, sec) : { min: minText(sec), next: t('doomSampleNext'), ex: t('doomSampleEx') };
+  return { title: fillDoom(tpl.title, vals) || 'Gymbie', body: fillDoom(tpl.body, vals) };
+}
+
 // ---------- Wekkers berekenen ----------
 const anyDone = (w) => w.items.some((it) => it.sets.some((s) => s.done));
 
 export function plan(w = S.active, now = Date.now()) {
   const n = notif();
-  const p = { rest: null, pause: null };
+  const p = { rest: null, pause: null, doom: null };
   if (!w) return p;
   const next = nextText(w);
   const r = w.rest;
@@ -174,20 +227,30 @@ export function plan(w = S.active, now = Date.now()) {
   if (n.rest && r && !r.fired && (r.end > now || hidden)) {
     p.rest = { at: r.end, title: t('pushRestTitle'), body: next ? t('pushNext', { next }) : t('pushAllDone') };
   }
+  let last = w.start;
+  w.items.forEach((it) => it.sets.forEach((s) => { if (s.done && s.doneAt > last) last = s.doneAt; }));
+  // Nooit tijdens de rust; ten vroegste een minuut na het einde ervan
+  const restEnd = r && !r.fired ? r.end : w.restEnd || 0;
+  const when = (sec) => Math.max(last + sec * 1000, restEnd + 60000);
   if (n.pause) {
-    let last = w.start;
-    w.items.forEach((it) => it.sets.forEach((s) => { if (s.done && s.doneAt > last) last = s.doneAt; }));
-    let at = last + n.pauseMin * 60000;
-    // Nooit tijdens de rust; ten vroegste een minuut na het einde ervan
-    const restEnd = r && !r.fired ? r.end : w.restEnd || 0;
-    if (restEnd + 60000 > at) at = restEnd + 60000;
+    const at = when(n.pauseSec);
     if (at > now) {
-      const min = Math.max(1, Math.round((at - last) / 60000));
+      const min = minText((at - last) / 1000);
       const lead = t(anyDone(w) ? 'pushPauseBody' : 'pushPauseStart', { min });
       const tail = next ? t('pushNext', { next }) : anyDone(w) ? t('pushAllDone') : '';
       p.pause = { at, title: t('pushPauseTitle'), body: tail ? `${lead} ${tail}` : lead };
     }
   }
+  if (n.doom) {
+    const at = when(n.doomSec);
+    if (at > now) {
+      const tpl = doomTemplate();
+      const vals = doomVals(w, (at - last) / 1000);
+      p.doom = { at, title: fillDoom(tpl.title, vals).slice(0, 100) || 'Gymbie', body: fillDoom(tpl.body, vals).slice(0, 300) };
+    }
+  }
+  // Op hetzelfde moment: alleen de Doomscroll-melding
+  if (p.pause && p.doom && Math.abs(p.pause.at - p.doom.at) < 1000) p.pause = null;
   return p;
 }
 
@@ -204,7 +267,7 @@ async function sendPlan() {
   const now = Date.now();
   const body = {};
   const keys = {};
-  for (const k of ['rest', 'pause']) {
+  for (const k of ['rest', 'pause', 'doom']) {
     const key = JSON.stringify(p[k]);
     if (lastSent[k] === key) continue;
     keys[k] = key;
@@ -231,8 +294,10 @@ export function syncTimers(now = false) {
   return null;
 }
 
-export async function sendTest() {
-  const body = { test: { in: 1, title: t('pushTestTitle'), body: t('pushTestBody') } };
+// Testmelding; custom = { title, body } (bijv. de Doomscroll-melding met je eigen tekst)
+export async function sendTest(custom) {
+  const msg = custom ? { title: String(custom.title || 'Gymbie').slice(0, 100), body: String(custom.body || '').slice(0, 300) } : { title: t('pushTestTitle'), body: t('pushTestBody') };
+  const body = { test: { in: 1, ...msg } };
   let ok = await cloud.rpc('push_timers_set', { p: body });
   if (ok === false) {
     ensured = false;

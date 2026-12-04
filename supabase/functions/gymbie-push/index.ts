@@ -85,7 +85,10 @@ const sql = postgres(Deno.env.get('SUPABASE_DB_URL'), { prepare: false, max: 3, 
 
 // Alleen naar bekende pushdiensten sturen (ook al controleert push_subscribe dit al)
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)(:443)?\//;
-const URLS = { rest: '#/workout', pause: '#/workout', test: '#/profile' };
+const URLS = { rest: '#/workout', pause: '#/workout', doom: '#/workout', test: '#/profile' };
+// Reacties en kudos: per toestel aan/uit (push_subs.prefs) en mogen langer onderweg zijn
+const SOCIAL = new Set(['comment', 'kudos']);
+const HASH_OK = /^#\/[a-z]+(\/[A-Za-z0-9_-]{1,100}){0,4}$/;
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -110,7 +113,7 @@ async function getConfig() {
   return c;
 }
 
-async function sendOne(cfg, s, payload) {
+async function sendOne(cfg, s, payload, social) {
   if (!ALLOWED.test(s.endpoint)) {
     await sql`delete from public.push_subs where id = ${s.id}`;
     return 'gone';
@@ -123,8 +126,8 @@ async function sendOne(cfg, s, payload) {
         Authorization: await vapidAuth(s.endpoint, cfg.public_key, cfg.private_jwk, cfg.subject),
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
-        TTL: '300',
-        Urgency: 'high',
+        TTL: social ? '86400' : '300',
+        Urgency: social ? 'normal' : 'high',
       },
       body,
       redirect: 'manual',
@@ -149,12 +152,18 @@ async function sendOne(cfg, s, payload) {
 }
 
 async function processDue(cfg) {
-  const due = await sql`select uid, kind, title, body from public.push_claim_due(200)`;
+  const timers = await sql`select uid, kind, title, body from public.push_claim_due(200)`;
+  const queued = await sql`select uid, kind, title, body, url from public.push_claim_queue(200)`;
+  const due = [...timers, ...queued];
   const stats = { due: due.length, sent: 0, gone: 0, failed: 0 };
   await Promise.all(due.map(async (d) => {
-    const subs = await sql`select id, endpoint, p256dh, auth from public.push_subs where user_id = ${d.uid}`;
-    const payload = enc.encode(JSON.stringify({ title: d.title, body: d.body, kind: d.kind, url: URLS[d.kind] || '#/' }));
-    for (const s of subs) stats[await sendOne(cfg, s, payload)]++;
+    const social = SOCIAL.has(d.kind);
+    const subs = social
+      ? await sql`select id, endpoint, p256dh, auth from public.push_subs where user_id = ${d.uid} and coalesce((prefs ->> ${d.kind}::text)::boolean, true)`
+      : await sql`select id, endpoint, p256dh, auth from public.push_subs where user_id = ${d.uid}`;
+    const url = d.url && HASH_OK.test(d.url) ? d.url : URLS[d.kind] || '#/';
+    const payload = enc.encode(JSON.stringify({ title: d.title, body: d.body, kind: d.kind, url }));
+    for (const s of subs) stats[await sendOne(cfg, s, payload, social)]++;
   }));
   if (due.length) console.log('push', JSON.stringify(stats));
   return stats;
