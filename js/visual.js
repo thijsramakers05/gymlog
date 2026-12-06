@@ -107,6 +107,12 @@ export function mmSvg(mus, view, box, cls = '') {
   return `<svg class="mm ${cls}" viewBox="${box || '0 0 100 200'}" style="${vars}" aria-hidden="true"><use href="#mm-${view}"/></svg>`;
 }
 
+// Spierkaart van een hele workout: prim = hoofdspieren (fel), sec = meewerkende spieren (licht)
+export function mmMulti(prim, sec, view) {
+  const vars = [...prim.map((m) => `--m-${m}:var(--mu-on)`), ...sec.filter((m) => !prim.includes(m)).map((m) => `--m-${m}:var(--mu-2nd)`)].join(';');
+  return `<svg class="mm" viewBox="0 0 100 200" style="${vars}" aria-hidden="true"><use href="#mm-${view}"/></svg>`;
+}
+
 export function muscleMapPair(ex) {
   const mus = musclesOf(ex);
   const views = BACK_FIRST.has(mus.primary) ? ['back', 'front'] : ['front', 'back'];

@@ -427,7 +427,8 @@ async function remapDuplicates(live) {
       alts: Object.fromEntries(Object.entries(it.alts || {}).map(([k, v]) => [g(k), x(v)])),
     })),
   }));
-  const rekey = (k) => { const [a, b] = k.split('|'); return x(a) + '|' + (b === '-' ? b : g(b)); };
+  // Sleutel: oefening|gym, bij ander materiaal nog |materiaal erachter
+  const rekey = (k) => { const [a, b, ...rest] = k.split('|'); return [x(a), b === '-' ? b : g(b), ...rest].join('|'); };
   S.meta = Object.fromEntries(Object.entries(S.meta).map(([k, v]) => [rekey(k), v]));
   for (const k of [...photoKeys]) {
     const nk = rekey(k);

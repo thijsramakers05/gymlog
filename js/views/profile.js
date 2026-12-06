@@ -11,7 +11,7 @@ import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 
 let wkMetric = 'sets';
 let mWeek = weekStart(Date.now());

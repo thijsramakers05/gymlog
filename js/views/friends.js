@@ -3,8 +3,9 @@ import { S, persist } from '../store.js';
 import { A, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, fmtBig, fmtDate, fmtDateLong, fmtTime, fmtDurShort, relDay, isoWeek, weekStart, addDays, normName } from '../util.js';
-import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation } from '../logic.js';
-import { navBar, metaChips, muscleLabel, stationChip } from './shared.js';
+import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount } from '../logic.js';
+import { navBar, metaChips, muscleLabel, stationChip, equipChip } from './shared.js';
+import { prShort, volParts } from './summary.js';
 import { thumbForEx } from '../visual.js';
 import { columnChart, lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
@@ -84,7 +85,7 @@ function feedCard(uidF, s) {
   const d = fr.F.data[uidF] || {};
   const st = sessStats(s);
   const names = (s.items || []).slice(0, 4).map((it) => esc(fExName(d, it.exerciseId)));
-  const prs = (s.items || []).reduce((n, it) => n + (it.sets || []).filter((x) => x.pr).length, 0);
+  const prs = prCount(s);
   return `<div class="card sess feed" data-a="openFSession" data-f="${uidF}" data-id="${esc(s.id)}">
     <div class="feed-top">${avatar(uidF)}<div class="feed-who"><b>${esc(fr.nameOf(uidF))}</b><span class="muted small">${esc(relDay(s.start))} · ${fmtTime(s.start)}</span></div>${prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${prs}</span>` : ''}</div>
     <div class="sess-name">${esc(s.name || 'Workout')}</div>
@@ -414,7 +415,7 @@ registerView('fsession', (fid, sid) => {
       <div class="stat"><div class="stat-v">${fmtDurShort(st.dur)}</div><div class="stat-l">${t('duration')}</div></div>
       <div class="stat"><div class="stat-v">${st.sets}</div><div class="stat-l">sets</div></div>
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
-      <div class="stat"><div class="stat-v">${(s.items || []).reduce((n, it) => n + (it.sets || []).filter((x) => x.pr).length, 0)}</div><div class="stat-l">PR's</div></div>
+      <div class="stat"><div class="stat-v">${prCount(s)}</div><div class="stat-l">PR's</div></div>
     </div>
     ${(s.items || []).map((it) => {
       const key = it.exerciseId + '|' + s.gymId;
@@ -423,9 +424,10 @@ registerView('fsession', (fid, sid) => {
       return `<div class="card">
         <div class="ex-head">${thumbForEx(fe, '', hasPhoto ? `data-fphoto="${fid}|${esc(key)}"` : '')}<span class="ex-name static">${esc(fExName(d, it.exerciseId))}</span></div>
         ${fe ? `<div class="muted small">${muscleLabel(fe.muscle)}</div>` : ''}
-        ${metaChips(it.meta, stationChip(itemStation(s.gymId, it, d.gyms || new Map())))}
+        ${metaChips(it.meta, equipChip(it) + stationChip(itemStation(s.gymId, it, d.gyms || new Map())))}
         ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
-        <div class="hist-sets">${(it.sets || []).map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
+        <div class="hist-sets">${(it.sets || []).map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${prShort(x.pr)}</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
+        ${it.volPr ? (() => { const p = volParts((it.sets || []).filter(isWork).reduce((n, x) => n + (x.kg || 0) * (x.reps || 0), 0), it.volWas); return `<div class="vol-pr">${icon('trophy', 'xs')} <b>${esc(p.label)}</b>${p.was ? ` <span class="muted">(${esc(p.was)})</span>` : ''}</div>`; })() : ''}
       </div>`;
     }).join('')}
     ${commentsSection(fid, sid)}`;

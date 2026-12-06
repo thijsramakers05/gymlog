@@ -5,10 +5,11 @@ import { t } from '../i18n.js';
 import { esc, icon, fmtSet, fmtNum, fmtDate, relDay, normName, fmtRest } from '../util.js';
 import {
   exById, gymName, gymColor, exSessions, records, lastByExercise, effKg, e1rm, isWork, setLabel,
-  getMeta, invalidateEx, restFor, isCable, stationsOf, stationName, itemStation,
+  getMeta, invalidateEx, restFor, stationsOf, stationName, itemStation, eqOf, defEquip,
 } from '../logic.js';
 import { MUSCLES } from '../library.js';
-import { navBar, notFound, muscleLabel, equipLabel, metaChips, openExerciseForm, openMetaEditor, pickRest, stationChip } from './shared.js';
+import { navBar, notFound, muscleLabel, equipLabel, metaChips, openExerciseForm, openMetaEditor, pickRest, stationChip, equipChip } from './shared.js';
+import { prShort } from './summary.js';
 import { lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { exThumb, muscleMapPair, photoImg, photoInput, hasPhoto } from '../visual.js';
@@ -65,13 +66,28 @@ A.exNew = () => openExerciseForm({ name: q, onSave: (ex) => go('ex/' + ex.id) })
 A.openEx = (el) => go('ex/' + el.dataset.id);
 
 // ---------- Detail ----------
-let d = { id: null, gym: 'all', tab: 'history', metric: 'e1rm', st: null };
+let d = { id: null, gym: 'all', tab: 'history', metric: 'e1rm', st: null, eq: null };
+const gymScope = () => (d.gym === 'all' ? null : d.gym);
 
-// Kabelstation-filter: alleen bij kabeloefeningen, binnen één gym, als daar stations zijn gebruikt
-const curSt = () => (d.st && d.gym !== 'all' && isCable(d.id) && stationsOf(d.gym).some((x) => x.id === d.st) ? d.st : null);
+// Materiaal-filter: alleen als de oefening met meer dan één materiaal is gedaan
+function usedEquips(id, gym) {
+  const set = new Set(exSessions(id, gym).map((x) => eqOf(id, x.item)));
+  const def = defEquip(id);
+  return [...set].sort((a, b) => (a === def ? -1 : b === def ? 1 : 0));
+}
+const curEq = () => (d.eq && usedEquips(d.id, gymScope()).includes(d.eq) ? d.eq : null);
+function equipFilter(id) {
+  const list = usedEquips(id, gymScope());
+  if (list.length < 2) return '';
+  const cur = curEq();
+  return `<div class="chips-scroll">${[['', t('allEquips')], ...list.map((e) => [e, equipLabel(e)])].map(([e, name]) => `<button class="fchip ${(cur || '') === e ? 'on' : ''}" data-a="exdEq" data-eq="${e}">${e ? icon('dumbbell', 'xs') + ' ' : ''}${esc(name)}</button>`).join('')}</div>`;
+}
+
+// Kabelstation-filter: binnen één gym, als daar stations zijn gebruikt (bij het gekozen materiaal)
+const curSt = () => (d.st && d.gym !== 'all' && stationsOf(d.gym).some((x) => x.id === d.st) ? d.st : null);
 function stationFilter(id) {
-  if (!isCable(id) || d.gym === 'all') return '';
-  const used = new Set(exSessions(id, d.gym).map((x) => x.item.station).filter(Boolean));
+  if (d.gym === 'all') return '';
+  const used = new Set(exSessions(id, d.gym, null, curEq()).map((x) => x.item.station).filter(Boolean));
   const list = stationsOf(d.gym).filter((st) => used.has(st.id));
   if (!list.length) return '';
   const cur = curSt();
@@ -83,7 +99,7 @@ function sessionPoint(s, it, metric) {
   if (!work.length) return null;
   let best = null; let val = 0;
   for (const x of work) {
-    const kg = effKg(x, it.exerciseId, s.gymId) || 0;
+    const kg = effKg(x, it.exerciseId, s.gymId, it.equip) || 0;
     const v = metric === 'e1rm' ? e1rm(kg, x.reps) : metric === 'kg' ? kg : kg * x.reps;
     if (metric === 'vol') val += v;
     else if (v > val) { val = v; best = x; }
@@ -96,7 +112,7 @@ function chartHTML(id) {
   const gyms = d.gym === 'all' ? S.gyms.map((g) => g.id) : [d.gym];
   const unit = d.metric === 'vol' ? 'kg' : 'kg';
   const series = gyms.map((gid) => {
-    const points = exSessions(id, gid, curSt()).map(({ session: s, item }) => {
+    const points = exSessions(id, gid, curSt(), curEq()).map(({ session: s, item }) => {
       const p = sessionPoint(s, item, d.metric);
       if (!p) return null;
       const valTxt = `${fmtNum(Math.round(p.val * 10) / 10)} ${unit}`;
@@ -113,18 +129,18 @@ function chartHTML(id) {
 }
 
 function historyHTML(id) {
-  const list = exSessions(id, d.gym === 'all' ? null : d.gym, curSt());
+  const list = exSessions(id, gymScope(), curSt(), curEq());
   if (!list.length) return `<p class="muted center pad">${curSt() ? t('notAtThisStation') : d.gym === 'all' ? t('noHistoryEx') : t('noHistoryGym')}</p>`;
   return list.map(({ session: s, item }) => `<div class="card hist-entry">
     <div class="he-top"><button class="link strong" data-a="openSession" data-id="${s.id}">${esc(fmtDate(s.start, true))}</button><span class="muted small"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}${s.imported ? ' · ' + t('imported') : ''}</span></div>
-    ${metaChips(item.meta, stationChip(itemStation(s.gymId, item)))}
+    ${metaChips(item.meta, equipChip(item) + stationChip(itemStation(s.gymId, item)))}
     ${item.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(item.note)}</div>` : ''}
-    <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
+    <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId, item.equip), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${prShort(x.pr)}</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
   </div>`).join('');
 }
 
 function recordsHTML(id) {
-  const r = records(id, d.gym === 'all' ? null : d.gym, undefined, curSt());
+  const r = records(id, gymScope(), undefined, curSt(), curEq());
   if (!r.maxKg) return `<p class="muted center pad">${t('noRecords')}</p>`;
   const tile = (label, val, sub) => `<div class="rec"><div class="rec-l">${label}</div><div class="rec-v">${val}</div><div class="muted small">${sub}</div></div>`;
   const reps = Object.keys(r.reps).map(Number).sort((a, b) => a - b);
@@ -132,7 +148,7 @@ function recordsHTML(id) {
       ${tile(t('recHeaviest'), `${fmtNum(r.maxKg.kg)} kg`, `× ${r.maxKg.reps} · ${esc(fmtDate(r.maxKg.t, true))}`)}
       ${tile(t('recE1rm'), `${fmtNum(Math.round(r.maxE1rm.v * 10) / 10)} kg`, `${fmtNum(r.maxE1rm.kg)} × ${r.maxE1rm.reps} · ${esc(fmtDate(r.maxE1rm.t, true))}`)}
       ${tile(t('recVolume'), `${fmtNum(Math.round(r.maxVol.v))} kg`, `${fmtNum(r.maxVol.kg)} × ${r.maxVol.reps}`)}
-      ${tile(t('recSessions'), r.count, d.gym === 'all' ? t('allGyms') : esc(gymName(d.gym) + (curSt() ? ' · ' + stationName(d.gym, curSt()) : '')))}
+      ${tile(t('recSessions'), r.count, esc((d.gym === 'all' ? t('allGyms') : gymName(d.gym) + (curSt() ? ' · ' + stationName(d.gym, curSt()) : '')) + (curEq() ? ' · ' + equipLabel(curEq()) : '')))}
     </div>
     <div class="card"><h3 class="card-h">${t('repRecords')}</h3>
       <table class="rep-table"><thead><tr><th>${t('colReps')}</th><th>${t('bestWeight')}</th><th>${t('date')}</th></tr></thead>
@@ -141,36 +157,46 @@ function recordsHTML(id) {
 
 function settingsHTML(id) {
   const gyms = d.gym === 'all' ? S.gyms : S.gyms.filter((g) => g.id === d.gym);
+  const def = defEquip(id);
   return gyms.map((g) => {
-    const m = getMeta(id, g.id);
-    const has = m.fields.length || m.note || m.plusKg || m.step;
-    return `<div class="card">
-      <div class="card-head"><h3><i class="gym-dot" style="background:${gymColor(g.id)}"></i>${esc(g.name)}</h3><button class="link" data-a="exdMeta" data-gym="${g.id}">${has ? t('edit') : t('add')}</button></div>
+    // Per materiaal: het standaardmateriaal plus wat je hier echt hebt gebruikt of ingesteld
+    const eqs = curEq() ? [curEq()] : [...new Set([def, ...usedEquips(id, g.id),
+      ...Object.keys(S.meta).filter((k) => k.startsWith(id + '|' + g.id + '|')).map((k) => k.split('|')[2])])];
+    return eqs.map((eq) => {
+      const m = getMeta(id, g.id, eq);
+      const has = m.fields.length || m.note || m.plusKg || m.step;
+      const eqTxt = eqs.length > 1 || eq !== def ? `<div class="muted small meta-eq">${icon('dumbbell', 'xs')} ${esc(equipLabel(eq))}</div>` : '';
+      return `<div class="card">
+      <div class="card-head"><h3><i class="gym-dot" style="background:${gymColor(g.id)}"></i>${esc(g.name)}</h3><button class="link" data-a="exdMeta" data-gym="${g.id}" data-eq="${eq}">${has ? t('edit') : t('add')}</button></div>
+      ${eqTxt}
       ${has ? `${metaChips(m)}<div class="muted small meta-extra">${m.plusKg ? `${t('plusWeight')}: ${fmtNum(m.plusKg)} kg` : ''}${m.plusKg && m.step ? ' · ' : ''}${m.step ? `${t('stepKg')}: ${fmtNum(m.step)} kg` : ''}</div>` : `<p class="muted small">${t('noSettingsYet')}</p>`}
     </div>`;
+    }).join('');
   }).join('') + `<p class="hint">${t('settingsHint')}</p>`;
 }
 
 registerView('ex', (id) => {
   const ex = exById(id);
   if (!ex) return notFound();
-  if (d.id !== id) d = { id, gym: S.settings.prevByGym && S.settings.gymId ? S.settings.gymId : 'all', tab: 'history', metric: 'e1rm' };
+  if (d.id !== id) d = { id, gym: S.settings.prevByGym && S.settings.gymId ? S.settings.gymId : 'all', tab: 'history', metric: 'e1rm', st: null, eq: null };
   const tabs = [['history', t('tabHist')], ['chart', t('tabChart')], ['records', t('tabRecords')], ['settings', t('tabSettings')]];
   const body = d.tab === 'chart' ? chartHTML(id) : d.tab === 'records' ? recordsHTML(id) : d.tab === 'settings' ? settingsHTML(id) : historyHTML(id);
   return `${navBar({ title: ex.name, right: `<button class="icon-btn" data-a="exdMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>` })}
     <div class="exd-sub muted">${muscleLabel(ex.muscle)} · ${equipLabel(ex.equip)} · ${icon('timer', 'xs')} ${fmtRest(restFor(id))}</div>
     ${visualCard(ex)}
     <div class="chips-scroll">${[['all', t('allGyms')], ...S.gyms.map((g) => [g.id, g.name])].map(([gid, name]) => `<button class="fchip ${d.gym === gid ? 'on' : ''}" data-a="exdGym" data-g="${gid}">${gid !== 'all' ? `<i class="gym-dot" style="background:${gymColor(gid)}"></i>` : ''}${esc(name)}</button>`).join('')}</div>
+    ${equipFilter(id)}
     ${stationFilter(id)}
     <div class="seg">${tabs.map(([k, l]) => `<button class="${d.tab === k ? 'on' : ''}" data-a="exdTab" data-t="${k}">${l}</button>`).join('')}</div>
     ${body}`;
 }, { tab: 'exercises' });
 
 A.exdGym = (el) => { d.gym = el.dataset.g; d.st = null; render(); };
+A.exdEq = (el) => { d.eq = el.dataset.eq || null; d.st = null; render(); };
 A.exdSt = (el) => { d.st = el.dataset.st || null; render(); };
 A.exdTab = (el) => { d.tab = el.dataset.t; render(); };
 A.exdMetric = (el) => { d.metric = el.dataset.m; render(); };
-A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render());
+A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render(), el.dataset.eq || null);
 
 A.exdMenu = async (el) => {
   const ex = exById(el.dataset.id);

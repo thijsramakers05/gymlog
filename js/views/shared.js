@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, IN, render } from '../core.js';
 import { t, SUGGEST } from '../i18n.js';
 import { esc, icon, uid, fmtNum, parseNum, fmtRest, normName } from '../util.js';
-import { exById, exName, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT } from '../logic.js';
+import { exById, exName, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT, defEquip, exNote } from '../logic.js';
 import { exThumb } from '../visual.js';
 import { MUSCLES, EQUIP } from '../library.js';
 import { openSheet, closeSheet, sheetEl, actionSheet, promptText, toast } from '../ui.js';
@@ -17,6 +17,23 @@ export const muscleLabel = (m) => t('m_' + (m || 'other'));
 export const equipLabel = (e) => t('eq_' + (e || 'other'));
 
 export const stationChip = (name) => (name ? `<span class="chip station-chip on">${icon('cable', 'xs')} ${esc(name)}</span>` : '');
+// Gekozen materiaal van een gelogde oefening (alleen als dat expliciet is gekozen)
+export const equipChip = (it) => (it && it.equip ? `<span class="chip equip-chip on">${icon('dumbbell', 'xs')} ${esc(equipLabel(it.equip))}</span>` : '');
+// Oefeningnaam met materiaal erachter, bijv. "Rear Delt Fly · Kabel"
+export const withEquip = (name, it) => (it && it.equip ? `${name} · ${equipLabel(it.equip)}` : name);
+
+// Materiaal kiezen (standaard van de oefening staat bovenaan)
+export async function pickEquip(exId, current) {
+  const def = defEquip(exId);
+  const cur = current || def;
+  const order = [def, ...EQUIP.filter((e) => e !== def)];
+  const v = await actionSheet({
+    title: t('equipPick'),
+    sub: exName(exId),
+    options: order.map((e) => ({ label: equipLabel(e) + (e === def ? ` (${t('equipDefault')})` : ''), value: e, icon: e === 'cable' ? 'cable' : 'dumbbell', checked: e === cur })),
+  });
+  return v || null;
+}
 
 export function metaChips(meta, extra = '') {
   if (!meta) return extra ? `<div class="ex-chips">${extra}</div>` : '';
@@ -207,16 +224,17 @@ A.exfSave = () => {
   if (cb) cb(ex);
 };
 
-// ---------- Standen van het apparaat (per oefening per gym) ----------
+// ---------- Standen van het apparaat (per oefening per gym, en per materiaal) ----------
 let mf = null;
-export function openMetaEditor(exId, gymId, onDone) {
-  const m = getMeta(exId, gymId);
-  mf = { exId, gymId, onDone, fields: m.fields.length ? m.fields.map((f) => ({ ...f })) : [] };
+export function openMetaEditor(exId, gymId, onDone, equip) {
+  const m = getMeta(exId, gymId, equip);
+  mf = { exId, gymId, equip, onDone, fields: m.fields.length ? m.fields.map((f) => ({ ...f })) : [] };
+  const eqTxt = equip && equip !== defEquip(exId) ? ' · ' + equipLabel(equip) : '';
   openSheet(`<h3 class="sheet-title">${t('machineSettings')}</h3>
-    <p class="sheet-sub">${esc(exName(exId))} · ${esc(gymName(gymId) || t('noGym'))}</p>
+    <p class="sheet-sub">${esc(exName(exId) + eqTxt)} · ${esc(gymName(gymId) || t('noGym'))}</p>
     <div class="mf-fields"></div>
     <div class="chip-wrap mf-sug">${(SUGGEST[S.settings.lang] || SUGGEST.nl).map((s) => `<button class="fchip" data-a="mfAdd" data-l="${esc(s)}">+ ${esc(s)}</button>`).join('')}<button class="fchip" data-a="mfAdd" data-l="">+ ${t('otherField')}</button></div>
-    <label class="field"><span>${t('machineNote')}</span><textarea id="mf-note" rows="2" placeholder="${t('machineNotePh')}">${esc(m.note || '')}</textarea></label>
+    <label class="field"><span>${t('machineNote')}</span><textarea id="mf-note" rows="2" placeholder="${t('machineNotePh')}">${esc(exNote(exId, gymId, equip || defEquip(exId)))}</textarea></label>
     <div class="field-row">
       <label class="field"><span>${t('plusWeight')}</span><input id="mf-plus" inputmode="decimal" value="${fmtNum(m.plusKg)}" placeholder="${t('plusWeightPh')}"></label>
       <label class="field"><span>${t('stepKg')}</span><input id="mf-step" inputmode="decimal" value="${fmtNum(m.step)}" placeholder="${fmtNum(S.settings.step)}"></label>
@@ -251,10 +269,11 @@ A.mfSave = () => {
   const m = {
     fields: mf.fields.filter((f) => f.label || f.value),
     note: el.querySelector('#mf-note').value.trim(),
+    noteSet: true,
     plusKg: parseNum(el.querySelector('#mf-plus').value),
     step: parseNum(el.querySelector('#mf-step').value),
   };
-  setMeta(mf.exId, mf.gymId, m);
+  setMeta(mf.exId, mf.gymId, m, mf.equip);
   const cb = mf.onDone;
   closeSheet();
   if (cb) cb(); else render();

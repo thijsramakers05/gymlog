@@ -28,29 +28,73 @@ export function ensureLibrary() {
   if (added) { invalidateEx(); persist('exercises'); }
 }
 
-// ---------- Standen per apparaat per gym ----------
-export const metaKey = (ex, gym) => ex + '|' + (gym || '-');
-export function getMeta(ex, gym) {
-  const m = S.meta[metaKey(ex, gym)];
+// ---------- Materiaal (variant) per oefening ----------
+// Een oefening in een workout kan met ander materiaal gedaan worden (bijv. Rear Delt Fly met kabel
+// in plaats van machine). Zonder keuze geldt het standaardmateriaal van de oefening, dus oude
+// workouts tellen als "standaard". Vorige keer, standen, notitie en records gaan per materiaal.
+export const defEquip = (ex) => (exById(ex) && exById(ex).equip) || 'other';
+export const eqOf = (ex, item) => (item && item.equip) || defEquip(ex);
+const eqPart = (ex, equip) => (equip && equip !== defEquip(ex) ? equip : '');
+// Zelfde oefening, zelfde materiaal (en bij kabels eventueel hetzelfde station)?
+export const matchItem = (i, ex, station, equip) => i.exerciseId === ex
+  && (!station || i.station === station)
+  && (equip == null || eqOf(ex, i) === equip);
+export const itemCable = (it) => eqOf(it.exerciseId, it) === 'cable';
+// Laatst gekozen materiaal voor deze oefening in deze gym (null = standaard)
+export function lastEquip(ex, gym) {
+  for (const s of S.sessions) {
+    if (s.gymId !== gym) continue;
+    const it = s.items.find((i) => i.exerciseId === ex);
+    if (it) return it.equip || null;
+  }
+  return null;
+}
+
+// ---------- Standen + notitie per apparaat per gym (en per materiaal) ----------
+// Foto's gebruiken metaKey(ex, gym) zonder materiaal.
+export const metaKey = (ex, gym, equip) => {
+  const k = ex + '|' + (gym || '-');
+  const e = equip ? eqPart(ex, equip) : '';
+  return e ? k + '|' + e : k;
+};
+export function getMeta(ex, gym, equip) {
+  const m = S.meta[metaKey(ex, gym, equip)];
   return { fields: [], note: '', plusKg: null, step: null, ...(m || {}) };
 }
-export function setMeta(ex, gym, m) {
-  S.meta[metaKey(ex, gym)] = m;
+export function setMeta(ex, gym, m, equip) {
+  S.meta[metaKey(ex, gym, equip)] = m;
   persist('meta');
 }
-export function snapshotMeta(ex, gym) {
-  const m = getMeta(ex, gym);
+// Standen als momentopname in de workout (de notitie gaat apart mee als item.note)
+export function snapshotMeta(ex, gym, equip) {
+  const m = getMeta(ex, gym, equip);
   const fields = m.fields.filter((f) => f.label || f.value);
-  return fields.length || m.note ? { fields: JSON.parse(JSON.stringify(fields)), note: m.note || '' } : null;
+  return fields.length ? { fields: JSON.parse(JSON.stringify(fields)), note: '' } : null;
+}
+// Vaste notitie bij deze oefening in deze gym. Nog nooit ingesteld? Dan de laatste notitie
+// die je hier in een workout schreef (zo blijven notities uit eerdere workouts staan).
+export function exNote(ex, gym, equip) {
+  const m = getMeta(ex, gym, equip);
+  if (m.note || m.noteSet) return m.note || '';
+  for (const s of S.sessions) {
+    if ((s.gymId || null) !== (gym || null)) continue;
+    const it = s.items.find((i) => matchItem(i, ex, null, equip || defEquip(ex)) && (i.note || (i.meta && i.meta.note)));
+    if (it) return it.note || it.meta.note;
+  }
+  return '';
+}
+export function setExNote(ex, gym, equip, note) {
+  const m = getMeta(ex, gym, equip);
+  setMeta(ex, gym, { ...m, note, noteSet: true }, equip);
 }
 export const restFor = (ex) => (exById(ex) && exById(ex).rest) || S.settings.rest;
-export const stepFor = (ex, gym) => getMeta(ex, gym).step || S.settings.step;
+export const stepFor = (ex, gym, equip) => getMeta(ex, gym, equip).step || S.settings.step;
 
 // ---------- Sets ----------
 export const isWork = (s) => s.type !== 'w';
-export function effKg(s, ex, gym) {
+export function effKg(s, ex, gym, equip) {
   if (s.kg == null) return null;
-  const p = s.plus ? s.plus * (getMeta(ex, gym).plusKg || 0) : 0;
+  const p = s.plus ? s.plus * (getMeta(ex, gym, equip).plusKg || 0) : 0;
   return s.kg + p;
 }
 export const e1rm = (kg, reps) => (!kg || !reps ? 0 : reps === 1 ? kg : kg * (1 + reps / 30));
@@ -93,12 +137,25 @@ export function lastStation(ex, gym) {
 
 // ---------- Vorige keer ----------
 // station: alleen meetellen als het item op hetzelfde kabelstation is gedaan
-export function lastFor(ex, gym, byGym, excludeId, station) {
+// equip: alleen hetzelfde materiaal (undefined = maakt niet uit)
+export function lastFor(ex, gym, byGym, excludeId, station, equip) {
   for (const s of S.sessions) {
     if (s.id === excludeId) continue;
     if (byGym && s.gymId !== gym) continue;
-    const item = s.items.find((i) => i.exerciseId === ex && i.sets.length && (!station || i.station === station));
+    const item = s.items.find((i) => i.sets.length && matchItem(i, ex, station, equip));
     if (item) return { session: s, item };
+  }
+  return null;
+}
+
+// Hetzelfde, maar alleen workouts vóór een bepaalde workout (voor het overzicht achteraf)
+export function prevItemBefore(sess, item) {
+  const eq = eqOf(item.exerciseId, item);
+  const st = item.station && eq === 'cable' ? item.station : null;
+  for (const s of S.sessions) {
+    if (s.id === sess.id || s.start >= sess.start || s.gymId !== sess.gymId) continue;
+    const it = s.items.find((i) => i.sets.length && matchItem(i, item.exerciseId, st, eq));
+    if (it) return { session: s, item: it };
   }
   return null;
 }
@@ -109,28 +166,49 @@ export function lastByExercise() {
   return m;
 }
 
-export function exSessions(ex, gym, station) {
+export function exSessions(ex, gym, station, equip) {
   const out = [];
   for (const s of S.sessions) {
     if (gym && s.gymId !== gym) continue;
-    s.items.forEach((item) => { if (item.exerciseId === ex && item.sets.length && (!station || item.station === station)) out.push({ session: s, item }); });
+    s.items.forEach((item) => { if (item.sets.length && matchItem(item, ex, station, equip)) out.push({ session: s, item }); });
   }
   return out;
 }
 
-export function records(ex, gym, excludeId, station) {
-  const r = { maxKg: null, maxE1rm: null, maxVol: null, reps: {}, count: 0 };
+// Volume van één workout-item: kg × reps over de werksets (onlyDone: alleen afgevinkte sets)
+export function itemVol(it, gym, onlyDone) {
+  let v = 0;
+  for (const st of it.sets) {
+    if (!isWork(st) || !st.reps || (onlyDone && !st.done)) continue;
+    v += (effKg(st, it.exerciseId, gym, it.equip) || 0) * st.reps;
+  }
+  return v;
+}
+// Meeste volume ooit in één workout voor deze oefening (+ materiaal, + kabelstation)
+export function bestSessionVol(ex, gym, excludeId, station, equip) {
+  let best = 0;
+  for (const s of S.sessions) {
+    if (s.id === excludeId || (gym && s.gymId !== gym)) continue;
+    let v = 0;
+    for (const it of s.items) if (matchItem(it, ex, station, equip)) v += itemVol(it, s.gymId);
+    if (v > best) best = v;
+  }
+  return best;
+}
+
+export function records(ex, gym, excludeId, station, equip) {
+  const r = { maxKg: null, maxE1rm: null, maxVol: null, reps: {}, count: 0, all: [] };
   for (const s of S.sessions) {
     if (s.id === excludeId) continue;
     if (gym && s.gymId !== gym) continue;
     let seen = false;
     for (const it of s.items) {
-      if (it.exerciseId !== ex) continue;
-      if (station && it.station !== station) continue;
+      if (!matchItem(it, ex, station, equip)) continue;
       for (const st of it.sets) {
         if (!isWork(st) || !st.reps) continue;
         seen = true;
-        const kg = effKg(st, ex, s.gymId) || 0;
+        const kg = effKg(st, ex, s.gymId, it.equip) || 0;
+        r.all.push({ kg, reps: st.reps });
         if (!r.maxKg || kg > r.maxKg.kg || (kg === r.maxKg.kg && st.reps > r.maxKg.reps)) r.maxKg = { kg, reps: st.reps, t: s.start, set: st };
         const e = e1rm(kg, st.reps);
         if (!r.maxE1rm || e > r.maxE1rm.v) r.maxE1rm = { v: e, kg, reps: st.reps, t: s.start, set: st };
@@ -151,15 +229,18 @@ export function records(ex, gym, excludeId, station) {
 export function sessionStats(s) {
   let sets = 0; let vol = 0; let prs = 0;
   for (const it of s.items) {
+    if (it.volPr) prs++;
     for (const st of it.sets) {
       if (st.pr) prs++;
       if (!isWork(st)) continue;
       sets++;
-      vol += (effKg(st, it.exerciseId, s.gymId) || 0) * (st.reps || 0);
+      vol += (effKg(st, it.exerciseId, s.gymId, it.equip) || 0) * (st.reps || 0);
     }
   }
   return { sets, vol, prs, dur: s.end ? s.end - s.start : 0 };
 }
+// Aantal records in een (ook andermans) workout: per set + volume-records per oefening
+export const prCount = (s) => (s.items || []).reduce((n, it) => n + (it.volPr ? 1 : 0) + (it.sets || []).filter((x) => x.pr).length, 0);
 
 export const realSessions = () => S.sessions.filter((s) => !s.imported);
 

@@ -442,6 +442,7 @@ function nameFor(d, exId) {
 }
 function plainStats(s) {
   let sets = 0; let vol = 0; let prs = 0;
+  for (const it of s.items || []) if (it.volPr) prs++;
   for (const it of s.items || []) for (const st of it.sets || []) {
     if (st.pr) prs++;
     if (!isWork(st)) continue;

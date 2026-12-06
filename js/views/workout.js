@@ -5,15 +5,17 @@ import { t } from '../i18n.js';
 import { esc, icon, uid, fmtNum, fmtSet, parseNum, fmtDur, fmtRest, fmtDate, relDay } from '../util.js';
 import {
   exById, exName, gymName, getMeta, restFor, stepFor, lastFor, records, effKg, e1rm, isWork,
-  setLabel, resolveEx, snapshotMeta, SET_TYPES, isCable, stationsOf, stationName, lastStation, gymById, itemStation,
+  setLabel, resolveEx, snapshotMeta, SET_TYPES, stationsOf, stationName, lastStation, gymById, itemStation,
+  eqOf, defEquip, matchItem, itemCable, lastEquip, exNote, setExNote, itemVol, bestSessionVol,
 } from '../logic.js';
 import { actionSheet, choose, confirmDialog, promptText, toast } from '../ui.js';
-import { openPicker, openMetaEditor, pickGym, pickRest, metaChips } from './shared.js';
+import { openPicker, openMetaEditor, pickGym, pickRest, metaChips, pickEquip, equipLabel } from './shared.js';
+import { showSummary, prText, volText } from './summary.js';
 import { exThumb } from '../visual.js';
 import { syncTimers } from '../push.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
-import { pickFriends, afterFinish } from './social.js';
+import { pickFriends } from './social.js';
 
 const W = () => S.active;
 
@@ -35,10 +37,27 @@ function fillSets(base, ps) {
   });
 }
 
+const gymKey = (g) => g || '-';
+// Materiaal en kabelstation van een item (bepalen welke "vorige keer" en welke records tellen)
+const eqIt = (it) => eqOf(it.exerciseId, it);
+const stIt = (it) => (itemCable(it) ? it.station : null);
+const sameKind = (x, it) => matchItem(x, it.exerciseId, stIt(it), eqIt(it));
+function prevOf(it, w, all) {
+  return lastFor(it.exerciseId, w.gymId, !all, w.id, all ? null : stIt(it), eqIt(it));
+}
+// Materiaal bij het starten: wat het schema voor deze gym onthield, anders wat je hier de vorige keer koos
+function startEquip(exId, gymId, ti) {
+  const k = gymKey(gymId);
+  if (ti && ti.equips && Object.prototype.hasOwnProperty.call(ti.equips, k)) return ti.equips[k] || null;
+  return lastEquip(exId, gymId);
+}
+// Kabelstation bij het starten: het station dat je hier de vorige keer gebruikte
+const startStation = (exId, gymId, equip) => (eqOf(exId, { equip }) === 'cable' ? lastStation(exId, gymId) : null);
+
 export function makeItem(exId, gymId, tplSets, ti) {
-  // Kabeloefening: begin op het kabelstation dat je hier de vorige keer gebruikte
-  const station = isCable(exId) ? lastStation(exId, gymId) : null;
-  const prev = lastFor(exId, gymId, true, undefined, station);
+  const equip = startEquip(exId, gymId, ti);
+  const station = startStation(exId, gymId, equip);
+  const prev = lastFor(exId, gymId, true, undefined, station, eqOf(exId, { equip }));
   const ps = prev ? prev.item.sets : [];
   const base = tplSets && tplSets.length ? tplSets : ps.length ? ps.map((s) => ({ type: s.type })) : [{ type: 'n' }, { type: 'n' }];
   return {
@@ -47,16 +66,17 @@ export function makeItem(exId, gymId, tplSets, ti) {
     origExId: exId,
     tplItemId: ti ? ti.id : null,
     supersetId: ti ? ti.supersetId || null : null,
+    equip,
     station,
     note: '',
     sets: fillSets(base, ps),
   };
 }
 
-// Niet-afgevinkte sets opnieuw invullen met de vorige keer (bijv. na wisselen van kabelstation)
+// Niet-afgevinkte sets opnieuw invullen met de vorige keer (bijv. na wisselen van kabelstation of materiaal)
 function refill(it) {
   const w = W();
-  const prev = lastFor(it.exerciseId, w.gymId, true, w.id, it.station);
+  const prev = prevOf(it, w, false);
   const ps = prev ? prev.item.sets : [];
   it.sets = it.sets.map((s, i) => {
     if (s.done) return s;
@@ -107,16 +127,20 @@ function rowHTML(it, s, i, p, showPlus) {
     <div class="kg-cell"><input class="in" data-in="woKg" data-item="${it.id}" data-i="${i}" inputmode="decimal" value="${fmtNum(s.kg)}" placeholder="${p && p.kg != null ? fmtNum(p.kg) : '–'}" autocomplete="off">${showPlus ? `<button class="plus-btn ${s.plus ? 'on' : ''}" data-a="cyclePlus" data-item="${it.id}" data-i="${i}" aria-label="+">${s.plus ? '+'.repeat(s.plus) : '+'}</button>` : ''}</div>
     <input class="in" data-in="woReps" data-item="${it.id}" data-i="${i}" inputmode="numeric" pattern="[0-9]*" value="${s.reps != null ? s.reps : ''}" placeholder="${p && p.reps != null ? p.reps : '–'}" autocomplete="off">
     <button class="chk ${s.pr ? 'pr' : ''}" data-a="toggleDone" data-item="${it.id}" data-i="${i}" aria-label="${t('done')}">${s.pr ? icon('trophy') : icon('check')}</button>
-  </div></div>${s.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(s.note)}</div>` : ''}`;
+  </div></div>${s.note
+    ? `<div class="set-note">${icon('note', 'xs')} ${esc(s.note)}</div>`
+    : p && p.note ? `<div class="set-note prev">${icon('note', 'xs')} <span>${t('lastTime')}:</span> ${esc(p.note)}</div>` : ''}`;
 }
 
 function cardHTML(it, ss) {
   const w = W();
-  const meta = getMeta(it.exerciseId, w.gymId);
+  const eq = eqIt(it);
+  const meta = getMeta(it.exerciseId, w.gymId, eq);
+  const note = exNote(it.exerciseId, w.gymId, eq);
   const all = !!(w.prevAll && w.prevAll[it.id]);
-  const cable = isCable(it.exerciseId);
+  const cable = itemCable(it);
   const st = cable && !all ? it.station : null;
-  const prev = lastFor(it.exerciseId, w.gymId, !all, w.id, st);
+  const prev = prevOf(it, w, all);
   const ps = prev ? prev.item.sets : [];
   const showPlus = !!meta.plusKg || it.sets.some((s) => s.plus) || ps.some((s) => s.plus);
   let prevLine;
@@ -125,11 +149,16 @@ function cardHTML(it, ss) {
     const psn = all ? itemStation(prev.session.gymId, prev.item) : '';
     const prevSt = psn ? ` · ${esc(t('stationN', { name: psn }))}` : '';
     prevLine = `${t('lastTime')}: ${esc(fmtDate(prev.session.start))} · ${esc(relDay(prev.session.start))}${otherGym}${prevSt}`;
-  } else prevLine = all ? t('neverDoneEx') : st ? t('notAtThisStation') : t('notAtThisGym');
+  } else if (it.equip && eq !== defEquip(it.exerciseId)) prevLine = t(all ? 'neverWithEquip' : 'notWithEquip', { eq: equipLabel(eq).toLowerCase() });
+  else prevLine = all ? t('neverDoneEx') : st ? t('notAtThisStation') : t('notAtThisGym');
+  const equipBtn = it.equip ? `<button class="chip equip-chip on" data-a="pickEquip" data-item="${it.id}">${icon('dumbbell', 'xs')} ${esc(equipLabel(it.equip))}</button>` : '';
   const stationChip = cable
     ? `<button class="chip station-chip ${it.station ? 'on' : 'ghost'}" data-a="pickStation" data-item="${it.id}">${icon('cable', 'xs')} ${it.station ? esc(stationName(w.gymId, it.station)) : t('chooseStation')}</button>`
     : '';
-  const extra = `${stationChip}<button class="chip ghost" data-a="editMeta" data-item="${it.id}">${icon('sliders', 'xs')} ${meta.fields.length || meta.note ? t('edit') : t('addSettings')}</button>`;
+  const extra = `${equipBtn}${stationChip}<button class="chip ghost" data-a="editMeta" data-item="${it.id}">${icon('sliders', 'xs')} ${meta.fields.length ? t('edit') : t('addSettings')}</button>`;
+  const noteLine = note
+    ? `<button class="ex-note tap" data-a="editNote" data-item="${it.id}">${icon('note', 'xs')} <span>${esc(note)}</span></button>`
+    : '';
   return `<section class="ex-card ${it.supersetId ? 'ss' : ''}" id="card-${it.id}">
     ${it.supersetId ? `<div class="ss-label">${icon('link', 'xs')} Superset ${ss[it.supersetId]}</div>` : ''}
     <div class="ex-head">
@@ -138,8 +167,8 @@ function cardHTML(it, ss) {
       <button class="chip ghost rest-chip" data-a="restStart" data-item="${it.id}">${icon('timer', 'xs')} ${fmtRest(restFor(it.exerciseId))}</button>
       <button class="icon-btn" data-a="exMenu" data-item="${it.id}" aria-label="${t('more')}">${icon('more')}</button>
     </div>
-    ${metaChips(meta, extra)}
-    ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
+    ${metaChips({ ...meta, note: '' }, extra)}
+    ${noteLine}
     <div class="prev-line"><span>${prevLine}</span><button class="seg-mini" data-a="prevToggle" data-item="${it.id}"><span class="${!all ? 'on' : ''}">${cable && it.station ? t('thisStation') : t('thisGym')}</span><span class="${all ? 'on' : ''}">${t('allGymsShort')}</span></button></div>
     <div class="sets ${showPlus ? 'has-plus' : ''}">
       <div class="set-row head"><span>${t('colSet')}</span><span>${t('colPrev')}</span><span>${t('colKg')}</span><span>${t('colReps')}</span><span>${icon('check', 'xs')}</span></div>
@@ -292,30 +321,57 @@ function applyStep(itemId, i, field, d) {
 }
 
 // ---------- Sets ----------
+// Records: zwaarste gewicht, beste geschatte 1RM, of een rep-record (nog nooit zoveel reps met
+// dit gewicht of zwaarder; zo kan ook een back-off set een record zijn). Alleen binnen hetzelfde
+// materiaal, en op een kabelstation alleen dat station (andere katrol = ander gewicht).
 function prCheck(it, set) {
-  if (!isWork(set)) return null;
+  if (!isWork(set) || !set.reps) return null;
   const w = W();
-  // Op een kabelstation tellen alleen records van datzelfde station (andere katrol = ander gewicht)
-  const st = isCable(it.exerciseId) ? it.station : null;
-  const r = records(it.exerciseId, w.gymId, w.id, st);
+  const r = records(it.exerciseId, w.gymId, w.id, stIt(it), eqIt(it));
   if (!r.maxKg) return null;
-  const kg = effKg(set, it.exerciseId, w.gymId) || 0;
+  const kg = effKg(set, it.exerciseId, w.gymId, eqIt(it)) || 0;
   const e = e1rm(kg, set.reps);
   let bestKg = r.maxKg.kg;
   let bestE = r.maxE1rm ? r.maxE1rm.v : 0;
+  let bestReps = 0;
+  for (const x of r.all) if (x.kg >= kg - 1e-9 && x.reps > bestReps) bestReps = x.reps;
   for (const x of w.items) {
-    if (x.exerciseId !== it.exerciseId) continue;
-    if (st && x.station !== st) continue;
+    if (!sameKind(x, it)) continue;
     for (const s of x.sets) {
-      if (s === set || !s.done || !isWork(s)) continue;
-      const k = effKg(s, x.exerciseId, w.gymId) || 0;
+      if (s === set || !s.done || !isWork(s) || !s.reps) continue;
+      const k = effKg(s, x.exerciseId, w.gymId, eqIt(x)) || 0;
       bestKg = Math.max(bestKg, k);
       bestE = Math.max(bestE, e1rm(k, s.reps));
+      if (k >= kg - 1e-9) bestReps = Math.max(bestReps, s.reps);
     }
   }
-  if (kg > bestKg + 1e-9) return 'kg';
-  if (e > bestE + 1e-9) return 'e1rm';
+  if (kg > bestKg + 1e-9) return { pr: 'kg', was: bestKg };
+  if (e > bestE + 1e-9) return { pr: 'e1rm', was: Math.round(bestE * 10) / 10 };
+  if (set.reps > bestReps) return { pr: 'reps', was: bestReps };
   return null;
+}
+function markPR(it, s) {
+  const r = prCheck(it, s);
+  s.pr = r ? r.pr : null;
+  s.prWas = r ? r.was : null;
+  return r;
+}
+// Volume-record: meer totaal volume (kg × reps) voor deze oefening dan in welke eerdere workout ook.
+// Het record komt op het item waarmee je erover ging; geeft true als het net is gehaald.
+function volCheck(it) {
+  const w = W();
+  const kin = w.items.filter((x) => sameKind(x, it));
+  const best = bestSessionVol(it.exerciseId, w.gymId, w.id, stIt(it), eqIt(it));
+  const today = kin.reduce((n, x) => n + itemVol(x, w.gymId, true), 0);
+  const holder = kin.find((x) => x.volPr);
+  if (!(best > 0 && today > best + 1e-9)) {
+    kin.forEach((x) => { x.volPr = false; x.volWas = null; });
+    return null;
+  }
+  if (holder) { holder.volWas = best; return null; } // al gehaald: geen tweede melding
+  it.volPr = true;
+  it.volWas = best;
+  return { vol: today, was: best };
 }
 
 A.toggleDone = (el) => {
@@ -336,11 +392,19 @@ A.toggleDone = (el) => {
     }
     s.done = true;
     s.doneAt = Date.now();
-    s.pr = prCheck(it, s);
-    if (s.pr) toast(t('newPR', { ex: exName(it.exerciseId) }), 'trophy');
+    const pr = markPR(it, s);
+    const vol = volCheck(it);
+    const name = exName(it.exerciseId);
+    const volMsg = vol ? volText(name, vol.vol, vol.was) : '';
+    if (pr) {
+      toast(prText(name, s, effKg(s, it.exerciseId, W().gymId, eqIt(it))), 'trophy');
+      if (vol) setTimeout(() => toast(volMsg, 'trophy'), 2600);
+    } else if (vol) toast(volMsg, 'trophy');
   } else {
     s.done = false;
     s.pr = null;
+    s.prWas = null;
+    volCheck(it);
   }
   saveActiveSoon();
   syncTimers();
@@ -352,7 +416,7 @@ A.copyPrev = (el) => {
   const { it, s, i } = setOf(el);
   const w = W();
   const all = w.prevAll && w.prevAll[it.id];
-  const prev = lastFor(it.exerciseId, w.gymId, !all, w.id, !all && isCable(it.exerciseId) ? it.station : null);
+  const prev = prevOf(it, w, all);
   const p = prev && prev.item.sets[i];
   if (!p || !s) return;
   s.kg = p.kg;
@@ -390,7 +454,7 @@ A.setMenu = async (el) => {
     const n = await promptText({ title: t('setNote'), value: s.note || '', placeholder: t('setNotePh') });
     if (n === null) return;
     s.note = n;
-  } else if (v === 'del') it.sets.splice(i, 1);
+  } else if (v === 'del') { it.sets.splice(i, 1); volCheck(it); }
   saveActiveSoon();
   refreshCard(it.id);
 };
@@ -462,6 +526,7 @@ A.swipeDel = (el) => {
   const { it, i, s } = setOf(el);
   if (!s) return;
   it.sets.splice(i, 1);
+  volCheck(it);
   saveActiveSoon();
   refreshCard(it.id);
   toast(t('setDeleted'), 'trash', {
@@ -470,6 +535,7 @@ A.swipeDel = (el) => {
       const w = W();
       if (!w || !w.items.includes(it)) return;
       it.sets.splice(Math.min(i, it.sets.length), 0, s);
+      volCheck(it);
       saveActiveSoon();
       refreshCard(it.id);
     },
@@ -485,7 +551,7 @@ A.pickStation = async (el) => {
   if (!g) { toast(t('stationNeedsGym'), 'pin'); return; }
   const list = stationsOf(w.gymId);
   const opts = list.map((st) => {
-    const p = lastFor(it.exerciseId, w.gymId, true, w.id, st.id);
+    const p = lastFor(it.exerciseId, w.gymId, true, w.id, st.id, eqIt(it));
     return { label: st.name, sub: p ? `${t('lastTime')}: ${fmtDate(p.session.start)} · ${p.item.sets.map((x) => fmtSet(x)).join(', ')}` : '', value: 'st:' + st.id, icon: 'cable', checked: it.station === st.id };
   });
   opts.push({ label: t('stationNew'), value: 'new', icon: 'plus' });
@@ -540,7 +606,7 @@ async function manageStations(g) {
 A.addSet = (el) => {
   const it = itemOf(el);
   const w = W();
-  const prev = lastFor(it.exerciseId, w.gymId, true, w.id, isCable(it.exerciseId) ? it.station : null);
+  const prev = prevOf(it, w, false);
   const i = it.sets.length;
   const p = prev && prev.item.sets[i];
   const last = it.sets[i - 1];
@@ -552,8 +618,38 @@ A.addSet = (el) => {
 
 A.editMeta = (el) => {
   const it = itemOf(el);
-  openMetaEditor(it.exerciseId, W().gymId, () => refreshCard(it.id));
+  openMetaEditor(it.exerciseId, W().gymId, () => refreshCard(it.id), eqIt(it));
 };
+
+// Vaste notitie bij deze oefening in deze gym (blijft staan voor de volgende keer)
+async function editExNote(it) {
+  const w = W();
+  const eq = eqIt(it);
+  const cur = exNote(it.exerciseId, w.gymId, eq);
+  const where = gymName(w.gymId) || t('noGym');
+  const n = await promptText({ title: t('exerciseNote'), text: t('exerciseNoteSticky', { gym: where }), value: cur, placeholder: t('exerciseNotePh') });
+  if (n === null || !W()) return;
+  setExNote(it.exerciseId, w.gymId, eq, n.trim());
+  refreshCard(it.id);
+}
+A.editNote = (el) => { const it = itemOf(el); if (it) editExNote(it); };
+
+// Materiaal kiezen (bijv. kabel in plaats van machine): eigen vorige keer, standen en records
+async function chooseEquip(it) {
+  const w = W();
+  const v = await pickEquip(it.exerciseId, it.equip);
+  if (!v || !W()) return;
+  const next = v === defEquip(it.exerciseId) ? null : v;
+  if (next === (it.equip || null)) return;
+  it.equip = next;
+  it.station = startStation(it.exerciseId, w.gymId, next);
+  refill(it);
+  volCheck(it);
+  saveActiveSoon();
+  refreshCard(it.id);
+  toast(t('equipSet', { eq: equipLabel(eqIt(it)) }), 'dumbbell');
+}
+A.pickEquip = (el) => { const it = itemOf(el); if (it) chooseEquip(it); };
 
 A.exInfo = (el) => go('ex/' + el.dataset.id);
 
@@ -564,8 +660,9 @@ A.exMenu = async (el) => {
   const idx = w.items.indexOf(it);
   const opts = [
     { label: t('swapExercise'), value: 'swap', icon: 'swap' },
+    { label: t('equipN', { eq: equipLabel(eqIt(it)) }), value: 'equip', icon: 'dumbbell' },
     { label: t('machineSettings'), value: 'meta', icon: 'sliders' },
-    { label: it.note ? t('editNote') : t('addNote'), value: 'note', icon: 'note' },
+    { label: exNote(it.exerciseId, w.gymId, eqIt(it)) ? t('editNote') : t('addNote'), value: 'note', icon: 'note' },
     { label: t('restTimeN', { t: fmtRest(restFor(it.exerciseId)) }), value: 'rest', icon: 'timer' },
     it.supersetId ? { label: t('removeSuperset'), value: 'ssoff', icon: 'link' } : idx < w.items.length - 1 ? { label: t('supersetNext'), value: 'sson', icon: 'link' } : null,
     idx > 0 ? { label: t('moveUp'), value: 'up', icon: 'up' } : null,
@@ -576,13 +673,11 @@ A.exMenu = async (el) => {
   const v = await actionSheet({ title: exName(it.exerciseId), options: opts });
   if (!v) return;
   if (v === 'swap') return swapExercise(it);
-  if (v === 'meta') return openMetaEditor(it.exerciseId, w.gymId, () => refreshCard(it.id));
+  if (v === 'equip') return chooseEquip(it);
+  if (v === 'meta') return openMetaEditor(it.exerciseId, w.gymId, () => refreshCard(it.id), eqIt(it));
   if (v === 'hist') return go('ex/' + it.exerciseId);
-  if (v === 'note') {
-    const n = await promptText({ title: t('exerciseNote'), value: it.note || '', placeholder: t('exerciseNotePh') });
-    if (n === null) return;
-    it.note = n;
-  } else if (v === 'rest') {
+  if (v === 'note') return editExNote(it);
+  if (v === 'rest') {
     const sec = await pickRest(restFor(it.exerciseId));
     if (!sec) return;
     const ex = exById(it.exerciseId);
@@ -620,10 +715,12 @@ function swapExercise(it) {
         const ok = await confirmDialog({ title: t('swapDoneTitle'), text: t('swapDoneText'), ok: t('swap') });
         if (!ok) return;
       }
-      it.station = isCable(id) ? lastStation(id, w.gymId) : null;
-      const prev = lastFor(id, w.gymId, true, w.id, it.station);
+      it.equip = lastEquip(id, w.gymId);
+      it.station = startStation(id, w.gymId, it.equip);
+      const prev = lastFor(id, w.gymId, true, w.id, it.station, eqOf(id, it));
       const ps = prev ? prev.item.sets : [];
       it.exerciseId = id;
+      it.volPr = false;
       it.sets = fillSets(it.sets.map((s) => ({ type: s.type, target: s.target })), ps);
       saveActiveSoon();
       render();
@@ -671,12 +768,14 @@ A.woGym = async () => {
     // Stations horen bij één gym: bij een andere gym opnieuw de laatst gebruikte daar pakken
     if (it.sets.some((s) => s.done)) { if (it.station && !stationsOf(g).some((x) => x.id === it.station)) it.station = null; return; }
     let ex = it.exerciseId;
-    if (tpl && !tpl.gymId && it.tplItemId && it.exerciseId === it.origExId) {
-      const ti = tpl.items.find((x) => x.id === it.tplItemId);
-      if (ti) ex = resolveEx(tpl, ti, g);
+    let ti = null;
+    if (tpl && it.tplItemId && it.exerciseId === it.origExId) {
+      ti = tpl.items.find((x) => x.id === it.tplItemId) || null;
+      if (ti && !tpl.gymId) ex = resolveEx(tpl, ti, g);
     }
-    it.station = isCable(ex) ? lastStation(ex, g) : null;
-    const prev = lastFor(ex, g, true, w.id, it.station);
+    it.equip = startEquip(ex, g, ti);
+    it.station = startStation(ex, g, it.equip);
+    const prev = lastFor(ex, g, true, w.id, it.station, eqOf(ex, it));
     const ps = prev ? prev.item.sets : [];
     it.exerciseId = ex;
     it.origExId = ex;
@@ -819,7 +918,7 @@ function applyTemplate(tpl, w) {
       if (prevT) o.reps = prevT;
       return o;
     });
-    if (!old) return { id: uid(), exerciseId: it.exerciseId, alts: {}, supersetId: it.supersetId || null, sets };
+    if (!old) return { id: uid(), exerciseId: it.exerciseId, alts: {}, equips: { [gymKey(w.gymId)]: it.equip || null }, supersetId: it.supersetId || null, sets };
     const ti = { ...old, alts: { ...(old.alts || {}) }, sets, supersetId: it.supersetId || null };
     if (it.exerciseId !== it.origExId) {
       if (!tpl.gymId && w.gymId) {
@@ -862,7 +961,7 @@ A.woFinish = async () => {
       ],
     });
     if (!c) return;
-    if (c === 'all') pending.forEach(({ it, s }) => { s.done = true; s.doneAt = Date.now(); s.pr = prCheck(it, s); });
+    if (c === 'all') pending.forEach(({ it, s }) => { s.done = true; s.doneAt = Date.now(); markPR(it, s); });
   } else if (!doneCount) {
     const ok = await confirmDialog({ title: t('noSetsTitle'), text: t('noSetsText'), ok: t('discardWorkout'), danger: true });
     if (ok) discardActive();
@@ -882,7 +981,19 @@ A.woFinish = async () => {
       });
       if (c === 'yes') applyTemplate(tpl, w);
     }
+    // Het schema onthoudt per gym met welk materiaal je elke oefening deed
+    let changed = false;
+    for (const it of w.items) {
+      const ti = it.tplItemId && it.exerciseId === it.origExId && tpl.items.find((x) => x.id === it.tplItemId);
+      if (!ti || !it.sets.some((s) => s.done)) continue;
+      const k = gymKey(w.gymId);
+      const val = it.equip || null;
+      if (!ti.equips || ti.equips[k] !== val) { ti.equips = { ...(ti.equips || {}), [k]: val }; changed = true; }
+    }
+    if (changed) persist('templates');
   }
+  // Volume-records nog één keer nalopen (sets kunnen intussen zijn verwijderd of afgevinkt)
+  w.items.forEach((it) => volCheck(it));
   const session = {
     id: w.id,
     templateId: w.templateId,
@@ -890,15 +1001,23 @@ A.woFinish = async () => {
     gymId: w.gymId,
     start: w.start,
     end: Date.now(),
-    items: w.items.map((it) => ({
-      exerciseId: it.exerciseId,
-      supersetId: it.supersetId || null,
-      note: it.note || '',
-      // Kabelstation: id voor "vorige keer", naam als momentopname (ook leesbaar voor vrienden)
-      ...(it.station && isCable(it.exerciseId) ? { station: it.station, stationName: stationName(w.gymId, it.station) } : {}),
-      meta: snapshotMeta(it.exerciseId, w.gymId),
-      sets: it.sets.filter((s) => s.done).map((s) => ({ type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null })),
-    })).filter((it) => it.sets.length),
+    items: w.items.map((it) => {
+      const eq = eqIt(it);
+      return {
+        exerciseId: it.exerciseId,
+        supersetId: it.supersetId || null,
+        note: exNote(it.exerciseId, w.gymId, eq),
+        ...(it.equip ? { equip: it.equip } : {}),
+        // Kabelstation: id voor "vorige keer", naam als momentopname (ook leesbaar voor vrienden)
+        ...(it.station && itemCable(it) ? { station: it.station, stationName: stationName(w.gymId, it.station) } : {}),
+        ...(it.volPr ? { volPr: true, volWas: it.volWas } : {}),
+        meta: snapshotMeta(it.exerciseId, w.gymId, eq),
+        sets: it.sets.filter((s) => s.done).map((s) => ({
+          type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null,
+          ...(s.pr && s.prWas != null ? { prWas: s.prWas } : {}),
+        })),
+      };
+    }).filter((it) => it.sets.length),
   };
   if (!tpl && session.items.length) {
     const c = await choose({
@@ -907,14 +1026,14 @@ A.woFinish = async () => {
       options: [{ label: t('no'), value: false }, { label: t('saveAsTpl'), value: true, primary: true }],
     });
     if (c) {
-      const nt = { id: uid(), name: w.name, gymId: w.gymId || null, note: '', items: session.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, supersetId: it.supersetId, sets: it.sets.map((s) => ({ type: s.type })) })) };
+      const k = gymKey(w.gymId);
+      const nt = { id: uid(), name: w.name, gymId: w.gymId || null, note: '', items: session.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, equips: { [k]: it.equip || null }, supersetId: it.supersetId, sets: it.sets.map((s) => ({ type: s.type })) })) };
       S.templates.push(nt);
       session.templateId = nt.id;
       persist('templates');
     }
   }
   await putSession(session);
-  const prs = session.items.reduce((n, it) => n + it.sets.filter((s) => s.pr).length, 0);
   const together = (w.together || []).filter((id) => fr.isFriend(id));
   if (together.length) fr.queueTogether(session, together);
   S.active = null;
@@ -922,8 +1041,6 @@ A.woFinish = async () => {
   syncTimers(true);
   releaseWake();
   document.body.classList.remove('resting');
-  toast(prs ? t('savedWithPRs', { n: prs }) : t('workoutSaved'), prs ? 'trophy' : 'check');
-  go('history', true);
-  // Samen getraind? Verzoeken versturen en vragen naar vrienden die tegelijk trainden
-  setTimeout(() => afterFinish(session, together), 1200);
+  // Overzicht van de workout; daarna (bij "Klaar") de vraag of je samen trainde
+  showSummary(session, together);
 };

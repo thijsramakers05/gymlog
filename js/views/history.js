@@ -3,8 +3,9 @@ import { S, persist, putSession, deleteSession } from '../store.js';
 import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
-import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation } from '../logic.js';
-import { navBar, notFound, metaChips, stationChip } from './shared.js';
+import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation, itemVol } from '../logic.js';
+import { navBar, notFound, metaChips, stationChip, equipChip } from './shared.js';
+import { prShort, volParts } from './summary.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { locale } from '../util.js';
 import { R } from '../friends.js';
@@ -123,16 +124,18 @@ registerView('session', (id) => {
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">PR's</div></div>
     </div>
+    ${s.imported || ed ? '' : `<button class="sum-link" data-a="openSummary" data-id="${s.id}">${icon('chart', 'sm')}<span>${t('sumOpen')}</span>${icon('chevR', 'sm')}</button>`}
     ${kudosLine(s.id)}
     ${togetherOwn(s)}
     ${s.items.map((it, ii) => `<div class="card">
       <button class="ex-name" data-a="openEx" data-id="${it.exerciseId}">${esc(exName(it.exerciseId))}</button>
-      ${metaChips(it.meta, stationChip(itemStation(s.gymId, it)))}
+      ${metaChips(it.meta, equipChip(it) + stationChip(itemStation(s.gymId, it)))}
       ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
       <div class="hist-sets">${it.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span>
         ${ed ? `<span class="hs-edit"><input class="in" inputmode="decimal" data-in="hsKg" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${fmtNum(x.kg)}"><span>×</span><input class="in" inputmode="numeric" data-in="hsReps" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x.reps != null ? x.reps : ''}"><button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`
-          : `<span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} PR</span>` : ''}`}
+          : `<span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${esc(prShort(x.pr))}</span>` : ''}`}
         </div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
+      ${it.volPr ? (() => { const p = volParts(itemVol(it, s.gymId), it.volWas); return `<div class="vol-pr">${icon('trophy', 'xs')} <b>${esc(p.label)}</b> · ${esc(p.val)}${p.was ? ` <span class="muted">(${esc(p.was)})</span>` : ''}</div>`; })() : ''}
     </div>`).join('')}
     ${s.imported ? '' : commentsSection(myId(), s.id)}`;
 }, { tab: 'history', after: afterComments });
@@ -159,16 +162,19 @@ A.sessMenu = async (el) => {
   const v = await actionSheet({
     title: s.name,
     options: [
+      ...(!s.imported ? [{ label: t('sumOpen'), value: 'sum', icon: 'trophy' }] : []),
       { label: t('editSets'), value: 'edit', icon: 'note' },
       ...(myId() && !s.imported ? [{ label: t('togetherTag'), value: 'together', icon: 'users' }] : []),
       { label: t('saveAsTpl'), value: 'tpl', icon: 'copy' },
       { label: t('deleteSession'), value: 'del', icon: 'trash', danger: true },
     ],
   });
-  if (v === 'edit') { editing = s.id; render(); } else if (v === 'together') {
+  if (v === 'sum') go('summary/' + s.id);
+  else if (v === 'edit') { editing = s.id; render(); } else if (v === 'together') {
     tagFriends(s);
   } else if (v === 'tpl') {
-    const nt = { id: uid(), name: s.name, gymId: s.gymId || null, note: '', items: s.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, supersetId: it.supersetId || null, sets: it.sets.map((x) => ({ type: x.type })) })) };
+    const gk = s.gymId || '-';
+    const nt = { id: uid(), name: s.name, gymId: s.gymId || null, note: '', items: s.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, equips: { [gk]: it.equip || null }, supersetId: it.supersetId || null, sets: it.sets.map((x) => ({ type: x.type })) })) };
     S.templates.push(nt);
     persist('templates');
     toast(t('tplCreated'), 'check');

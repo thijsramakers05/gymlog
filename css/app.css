@@ -794,6 +794,50 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .wheel-band { position: absolute; left: 12px; right: 12px; top: 80px; height: 40px; border-radius: 10px; background: var(--surface-2); z-index: 0; }
 .wheel-val { text-align: center; font-weight: 700; font-size: 15px; color: var(--accent-text); }
 
+/* Notitie die blijft staan, notitie van vorige keer, materiaal en volumerecord */
+.ex-note.tap { display: flex; align-items: flex-start; gap: 5px; width: 100%; text-align: left; background: var(--warn-bg); border-radius: 9px; padding: 6px 9px; margin: 6px 0 2px; color: var(--text); font-size: 14px; line-height: 1.35; }
+.ex-note.tap .ic { flex: none; margin-top: 2px; color: var(--t-w); }
+.ex-note.tap span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.set-note.prev { color: var(--text-3); font-style: italic; }
+.set-note.prev span { font-style: normal; font-weight: 600; }
+.meta-eq { display: flex; align-items: center; gap: 4px; margin: -6px 0 8px; }
+.equip-chip.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.vol-pr { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; color: var(--accent-text); margin-top: 6px; padding-top: 6px; border-top: 0.5px solid var(--line); }
+.vol-pr .muted { font-weight: 500; }
+.sum-link { display: flex; align-items: center; gap: 8px; width: 100%; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; font-weight: 600; color: var(--text); font-size: 15px; }
+.sum-link .ic:first-child { color: var(--accent); }
+.sum-link span { flex: 1; text-align: left; }
+.sum-link .ic:last-child { color: var(--text-3); }
+
+/* ---------- Overzicht na de workout ---------- */
+.sum-screen { padding-top: calc(var(--safe-t) + 20px); padding-bottom: calc(var(--safe-b) + 32px); }
+.sum-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; margin: 4px 0 18px; }
+.sum-badge { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; margin-bottom: 8px; box-shadow: 0 6px 18px var(--accent-soft); animation: sumPop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.sum-badge .ic { width: 32px; height: 32px; stroke-width: 2.2; }
+@keyframes sumPop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.sum-hero h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
+.sum-name { font-size: 17px; font-weight: 600; }
+.sum-cmp { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -2px 0 14px; flex-wrap: wrap; }
+.sum-delta { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 700; padding: 2px 7px; border-radius: 7px; flex: none; font-variant-numeric: tabular-nums; }
+.sum-delta.up { background: rgba(27, 175, 122, 0.14); color: #138a5f; }
+@media (prefers-color-scheme: dark) { .sum-delta.up { color: #3ed69a; } }
+.sum-delta.down { background: rgba(217, 58, 54, 0.12); color: var(--danger); }
+.sum-delta.same, .sum-delta.new { background: var(--surface-2); color: var(--text-2); }
+.sum-recs { border: 1.5px solid var(--accent-soft); }
+.sum-rec { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 0.5px solid var(--line); }
+.sum-rec:first-of-type { border-top: 0; }
+.sum-rec-ic { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); display: flex; align-items: center; justify-content: center; flex: none; }
+.sum-rec-main { min-width: 0; font-size: 14.5px; line-height: 1.35; }
+.sum-ex { display: block; width: 100%; text-align: left; padding: 9px 0; border-top: 0.5px solid var(--line); color: var(--text); }
+.sum-ex:first-of-type { border-top: 0; }
+.sum-ex-top { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.sum-ex-top b { flex: 1; min-width: 0; }
+.sum-mm .mm-pair { margin: 4px 0 8px; }
+.sum-mus { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 6px; }
+.sum-streak { display: flex; align-items: center; gap: 12px; }
+.sum-flame { width: 42px; height: 42px; border-radius: 50%; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; flex: none; }
+.sum-btns { margin-top: 18px; }
+.sum-btns .btn-block { margin: 8px 0; }
 @media (min-width: 700px) {
   .tabbar { justify-content: center; }
   .tab { max-width: 140px; }
