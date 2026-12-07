@@ -6,6 +6,7 @@ import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
 import { initMoveNotice } from './move.js';
 import { ensurePush, listenForClicks } from './push.js';
+import { checkWhatsNew, watchUpdates } from './whatsnew.js';
 import './views/home.js';
 import './views/account.js';
 import './views/friends.js';
@@ -85,7 +86,8 @@ async function init() {
   initRouter();
   setInterval(tick, 1000);
   const local = ['localhost', '127.0.0.1', ''].includes(location.hostname);
-  if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});
+  checkWhatsNew();
   // Tik op een melding terwijl Gymbie al open was → naar het juiste scherm
   listenForClicks((hash) => {
     const path = hash.replace(/^#\/?/, '');

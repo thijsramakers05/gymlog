@@ -1,0 +1,79 @@
+// Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
+// Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
+export const VERSION = '1.10.0';
+
+export const CHANGES = [
+  {
+    v: '1.10.0',
+    date: '2026-12-07',
+    items: [
+      ['Na een update zie je voortaan één keer wat er nieuw is.', 'After an update you now see once what\'s new.'],
+      ['Staat er een nieuwe versie klaar, dan verschijnt bovenin "Vernieuwen" zodat je hem meteen krijgt.', 'When a new version is ready, a "Refresh" bar appears at the top so you get it right away.'],
+      ['Alle updates teruglezen kan onder Profiel › Wat is er nieuw.', 'Read all updates again under Profile › What\'s new.'],
+    ],
+  },
+  {
+    v: '1.9.0',
+    date: '2026-12-07',
+    items: [
+      ['Nieuwe tab Voeding: houd per dag kcal, eiwit, koolhydraten en vet bij.', 'New Food tab: track kcal, protein, carbs and fat per day.'],
+      ['Scan de barcode van een product of zoek in ruim 2.200 basisproducten (NEVO).', 'Scan a product barcode or search over 2,200 basic foods (NEVO).'],
+      ['Stel doelen in, met rekenhulp en extra kcal op trainingsdagen.', 'Set goals, with a calculator and extra kcal on training days.'],
+      ['Sla vaste maaltijden op en voeg ze in één tik toe.', 'Save meals and add them with one tap.'],
+      ['Oefeningen staan nu onder een knop op het Training-scherm.', 'Exercises are now behind a button on the Training screen.'],
+    ],
+  },
+  {
+    v: '1.8.0',
+    date: '2026-12-06',
+    items: [
+      ['Kies per oefening het materiaal (via ⋯), met eigen vorige keer, records en notitie.', 'Pick the equipment per exercise (via ⋯), with its own last time, records and note.'],
+      ['De notitie bij een oefening blijft staan per gym.', 'The note on an exercise now stays per gym.'],
+      ['Nieuwe records: meeste herhalingen en meeste volume.', 'New records: most reps and most volume.'],
+      ['Na je workout zie je een overzicht met je records.', 'After your workout you see a summary with your records.'],
+    ],
+  },
+  {
+    v: '1.7.0',
+    date: '2026-12-04',
+    items: [
+      ['Reageer op workouts van vrienden en geef duimpjes.', 'Comment on friends\' workouts and give likes.'],
+      ['Samen getraind? Koppel jullie workouts en vergelijk ze naast elkaar.', 'Trained together? Link your workouts and compare them side by side.'],
+      ['Doomscroll-melding als je pauze te lang duurt (zet je zelf aan).', 'Doomscroll alert when your break runs too long (turn it on yourself).'],
+    ],
+  },
+  {
+    v: '1.6.0',
+    date: '2026-12-03',
+    items: [
+      ['Pushmeldingen als je rust voorbij is of je pauze te lang duurt.', 'Push notifications when your rest is over or your break runs too long.'],
+    ],
+  },
+  {
+    v: '1.5.0',
+    date: '2026-12-03',
+    items: [
+      ['Veeg een set weg, met ongedaan maken.', 'Swipe a set away, with undo.'],
+      ['Grotere knoppen tijdens je workout.', 'Bigger buttons during your workout.'],
+      ['Kabelstations per gym, en kudos voor vrienden.', 'Cable stations per gym, and kudos for friends.'],
+    ],
+  },
+  {
+    v: '1.4.0',
+    date: '2026-11-25',
+    items: [
+      ['Vrienden: bekijk elkaars workouts en schema\'s en kies zelf wat je deelt.', 'Friends: see each other\'s workouts and plans and choose what you share.'],
+    ],
+  },
+];
+
+// -1, 0 of 1, bijv. cmpVer('1.9.0', '1.10.0') === -1
+export function cmpVer(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}

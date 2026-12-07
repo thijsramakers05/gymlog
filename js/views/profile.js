@@ -11,7 +11,9 @@ import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
 
-export const VERSION = '1.9.0';
+// Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
+import { VERSION } from '../changelog.js';
+export { VERSION };
 
 let wkMetric = 'sets';
 let mWeek = weekStart(Date.now());
@@ -225,6 +227,7 @@ registerView('profile', () => {
     </div>
     ${lastBackup && Date.now() - lastBackup < 14 * 864e5 ? '' : `<p class="hint">${t('backupHint')}</p>`}
     <div class="list-card">
+      <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row danger" data-a="wipeAll">${icon('trash')}<span class="lr-main">${t('wipeAll')}</span></button>
     </div>

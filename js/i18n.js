@@ -812,6 +812,15 @@ const D = {
   scanManualText: ['Het nummer onder de streepjescode.', 'The number below the barcode.'],
   scanDenied: ['Geen toegang tot de camera. Sta het toe bij Instellingen › Safari › Camera, of typ de code in.', 'No camera access. Allow it under Settings › Safari › Camera, or type the code.'],
   scanNoCamera: ['Camera niet beschikbaar. Typ de code in.', 'Camera not available. Type the code instead.'],
+  // Updates (1.10.0)
+  whatsNew: ['Wat is er nieuw', 'What\'s new'],
+  wnTitle: ['Nieuw in Gymbie {v}', 'New in Gymbie {v}'],
+  wnTitleMulti: ['Nieuw in Gymbie', 'New in Gymbie'],
+  wnVersion: ['Versie {v}', 'Version {v}'],
+  wnOk: ['Top', 'Nice'],
+  wnAll: ['Alle updates', 'All updates'],
+  updReady: ['Nieuwe versie klaar', 'New version ready'],
+  updReload: ['Vernieuwen', 'Refresh'],
 };
 
 export const SUGGEST = {
