@@ -1,14 +1,24 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.10.0';
+export const VERSION = '1.11.0';
 
 export const CHANGES = [
+  {
+    v: '1.11.0',
+    date: '2026-12-07',
+    items: [
+      ['Producten hebben nu een foto: in de zoekresultaten, bij de hoeveelheid en in je dagboek.', 'Products now have a photo: in search results, on the amount screen and in your diary.'],
+      ['Foto’s komen van Open Food Facts; producten die je al gebruikte krijgen hun foto vanzelf.', 'Photos come from Open Food Facts; products you already used get their photo automatically.'],
+      ['Geen foto? Bij de eerste keer loggen kun je er zelf een maken. Tik later op de foto om hem te vervangen.', 'No photo? You can take one yourself the first time you log it. Tap the photo later to replace it.'],
+      ['Basisproducten (NEVO) hebben een icoontje per soort, zoals fruit, vlees of zuivel.', 'Basic foods (NEVO) have an icon per type, such as fruit, meat or dairy.'],
+    ],
+  },
   {
     v: '1.10.0',
     date: '2026-12-07',
     items: [
       ['Na een update zie je voortaan één keer wat er nieuw is.', 'After an update you now see once what\'s new.'],
-      ['Staat er een nieuwe versie klaar, dan verschijnt bovenin "Vernieuwen" zodat je hem meteen krijgt.', 'When a new version is ready, a "Refresh" bar appears at the top so you get it right away.'],
+      ['Staat er een nieuwe versie klaar, dan verschijnt onderin "Vernieuwen" zodat je hem meteen krijgt.', 'When a new version is ready, a "Refresh" bar appears at the bottom so you get it right away.'],
       ['Alle updates teruglezen kan onder Profiel › Wat is er nieuw.', 'Read all updates again under Profile › What\'s new.'],
     ],
   },

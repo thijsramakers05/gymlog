@@ -166,7 +166,7 @@ export function thumbForEx(ex, cls = '', photoAttr = '') {
   return `<span class="thumb ${cls}">${mmSvg(mus, view, box)}</span>`;
 }
 
-async function resizeImage(file, max = 1200) {
+export async function resizeImage(file, max = 1200) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => {

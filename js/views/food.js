@@ -1,6 +1,6 @@
 // Voeding: dagboek per dag met doelen, toevoegen via zoeken/scannen, eigen producten en vaste maaltijden.
-import { S, persist } from '../store.js';
-import { A, IN, registerView, render, go, route } from '../core.js';
+import { S, persist, putPhoto, deletePhoto } from '../store.js';
+import { A, IN, CH, registerView, render, go, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, fmtNum, fmtBig, fmtDate, fmtDateLong, uid, parseNum, debounce, clone } from '../util.js';
 import * as F from '../food.js';
@@ -8,6 +8,7 @@ import { navBar } from './shared.js';
 import { columnChart } from '../charts.js';
 import { openSheet, closeSheet, updateSheet, sheetEl, actionSheet, confirmDialog, promptText, toast, choose } from '../ui.js';
 import { scanBarcode } from '../scanner.js';
+import { photoImg, forgetPhoto, resizeImage } from '../visual.js';
 
 const mealLabel = (m) => t('meal_' + m);
 const kcalTxt = (v) => fmtBig(v || 0);
@@ -24,6 +25,31 @@ function amountText(e) {
   if (e.por) return `${fmtNum(e.amt)} × ${e.por.name}${hasWeight(e.por.name) && e.amt === 1 ? '' : ` (${gTxt(e.g)} ${unitOf(e)})`}`;
   return `${gTxt(e.g)} ${unitOf(e)}`;
 }
+
+// ---------- Foto's en icoontjes ----------
+// Icoon en kleur per NEVO-productgroep (volgorde zoals in data/nevo.json)
+const GROUP_ICON = ['potato', 'grain', 'carrot', 'food', 'egg', 'meat', 'fish', 'pea', 'bowl', 'leaf', 'nut', 'bread', 'cookie',
+  'milk', 'leaf', 'cheese', 'drop', 'meat', 'bowl', 'candy', 'wine', 'glass', 'drop', 'food', 'jar', 'bowl'];
+// a = bruin (graan, brood), g = groen, y = geel (zuivel, ei, vet), r = rood (vlees), b = blauw (vis, dranken),
+// o = oranje (gerechten, sauzen), p = roze (zoet), v = paars (alcohol)
+const GROUP_TONE = 'aaggyrbgogaaaygyyropvbooao';
+const OFF_IMG = /^https:\/\/images\.openfoodfacts\.org\/images\/products\/[\w./-]+\.jpg$/;
+
+// Miniatuur: eigen foto, anders de foto van Open Food Facts, anders een icoontje
+function foodThumb(f, cls = '') {
+  if (f.src === 'quick') return `<span class="fd-th t-o ${cls}">${icon('flame')}</span>`;
+  if (F.hasOwnPhoto(f.id)) return `<span class="fd-th photo own ${cls}">${photoImg(F.photoKey(f.id))}</span>`;
+  const g = F.groupOf(f);
+  const ic = g != null ? GROUP_ICON[g] || 'food' : f.src === 'nevo' ? 'food' : 'box';
+  const tone = g != null ? GROUP_TONE[g] || 'o' : 'n';
+  const img = f.img && OFF_IMG.test(f.img)
+    ? `<img src="${esc(f.img)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" onerror="this.parentNode.classList.remove('photo');this.remove()">` : '';
+  return `<span class="fd-th t-${tone} ${img ? 'photo' : ''} ${cls}">${icon(ic)}${img}</span>`;
+}
+const entryFood = (e) => (e.food && F.foodById(e.food)) || { id: e.food, src: e.src };
+const nevoThumbFood = (r) => ({ id: 'nevo-' + r.code, src: 'nevo', group: r.group });
+const hasAnyPhoto = (f) => F.hasOwnPhoto(f.id) || !!(f.img && OFF_IMG.test(f.img));
+const photoField = (ctx) => `<input type="file" accept="image/*" class="vh" data-ch="foodPhoto" data-ctx="${ctx}">`;
 
 // ---------- Dagboek ----------
 function ring(eaten, goal) {
@@ -63,12 +89,14 @@ function mealCard(key, m, items) {
   const tot = F.sumItems(items);
   return `<div class="card fd-meal">
     <div class="fd-meal-h"><h3>${mealLabel(m)}</h3>${items.length ? `<span class="muted small">${kcalTxt(tot.kcal)} kcal</span>` : ''}<button class="icon-btn" data-a="foodMealMenu" data-m="${m}" data-k="${key}" aria-label="${t('more')}">${icon('more')}</button></div>
-    ${items.map((e) => `<button class="fd-row" data-a="foodEditEntry" data-id="${e.id}" data-k="${key}"><span class="fd-row-main"><b>${esc(F.entryName(e) || t('foodQuick'))}</b><small>${esc([e.brand, amountText(e)].filter(Boolean).join(' · '))}</small></span><span class="fd-row-kcal">${kcalTxt(e.n.kcal)}</span></button>`).join('')}
+    ${items.map((e) => `<button class="fd-row" data-a="foodEditEntry" data-id="${e.id}" data-k="${key}">${foodThumb(entryFood(e), 'sm')}<span class="fd-row-main"><b>${esc(F.entryName(e) || t('foodQuick'))}</b><small>${esc([e.brand, amountText(e)].filter(Boolean).join(' · '))}</small></span><span class="fd-row-kcal">${kcalTxt(e.n.kcal)}</span></button>`).join('')}
     <button class="fd-add" data-a="foodAdd" data-m="${m}" data-k="${key}">${icon('plus', 'sm')} ${t('foodAdd')}</button>
   </div>`;
 }
 
 export const attribution = () => `<p class="fd-attr">${t('foodAttr')}</p>`;
+
+let backfillDone = false;
 
 registerView('food', (keyParam) => {
   const key = /^\d{4}-\d{2}-\d{2}$/.test(keyParam || '') ? keyParam : F.todayKey();
@@ -96,7 +124,12 @@ registerView('food', (keyParam) => {
     ${F.MEALS.map((m) => mealCard(key, m, day.items.filter((e) => e.meal === m))).join('')}
     ${weekCard(key)}
     ${attribution()}`;
-}, { tab: 'food' });
+}, { tab: 'food', after: () => {
+  // Foto's (en icoontjes) aanvullen voor producten die al in je lijst stonden
+  if (backfillDone || !navigator.onLine) return;
+  backfillDone = true;
+  F.backfill().then((n) => { if (n && route.name === 'food') render(); }).catch(() => {});
+} });
 
 A.foodDay = (el) => go('food/' + el.dataset.k, true);
 A.foodToday = () => go('food', true);
@@ -165,13 +198,13 @@ let add = { q: '', seg: 'recent', results: null, online: null, busy: false, adde
 function resRow(x) {
   if (x.nevo) {
     const r = x.nevo;
-    return `<button class="fd-res" data-a="foodPickNevo" data-code="${r.code}"><span class="fd-row-main"><b>${esc(S.settings.lang === 'en' ? r.en : r.nl)}</b><small>NEVO · ${esc(F.nevoGroup(r.group))}</small></span><span class="fd-res-k">${kcalTxt(r.n.kcal)}<small>/100 ${unitOf(r)}</small></span></button>`;
+    return `<button class="fd-res" data-a="foodPickNevo" data-code="${r.code}">${foodThumb(nevoThumbFood(r))}<span class="fd-row-main"><b>${esc(S.settings.lang === 'en' ? r.en : r.nl)}</b><small>NEVO · ${esc(F.nevoGroup(r.group))}</small></span><span class="fd-res-k">${kcalTxt(r.n.kcal)}<small>/100 ${unitOf(r)}</small></span></button>`;
   }
   const f = x.food;
   const sub = [f.brand, f.fav ? '★' : '', srcLabel(f.src)].filter(Boolean).join(' · ');
-  return `<button class="fd-res" data-a="foodPick" data-fid="${esc(f.id)}"><span class="fd-row-main"><b>${esc(F.foodName(f))}</b><small>${esc(sub)}</small></span><span class="fd-res-k">${f.n.kcal == null ? '?' : kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
+  return `<button class="fd-res" data-a="foodPick" data-fid="${esc(f.id)}">${foodThumb(f)}<span class="fd-row-main"><b>${esc(F.foodName(f))}</b><small>${esc(sub)}</small></span><span class="fd-res-k">${f.n.kcal == null ? '?' : kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
 }
-const onlineRow = (f, i) => `<button class="fd-res" data-a="foodPickOnline" data-i="${i}"><span class="fd-row-main"><b>${esc(f.name)}</b><small>${esc([f.brand, 'Open Food Facts'].filter(Boolean).join(' · '))}</small></span><span class="fd-res-k">${kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
+const onlineRow = (f, i) => `<button class="fd-res" data-a="foodPickOnline" data-i="${i}">${foodThumb(F.foodById(f.id) || f)}<span class="fd-row-main"><b>${esc(f.name)}</b><small>${esc([f.brand, 'Open Food Facts'].filter(Boolean).join(' · '))}</small></span><span class="fd-res-k">${kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
 
 function addListHTML(key, m) {
   if (add.q.trim()) {
@@ -260,7 +293,11 @@ A.foodPickNevo = async (el) => {
 };
 A.foodPickOnline = (el) => {
   const f = add.online && add.online[+el.dataset.i];
-  if (f) openAmount(F.foodById(f.id) || f, { key: add.key, meal: add.m });
+  if (!f) return;
+  const own = F.foodById(f.id);
+  // Opgeslagen product zonder foto: neem de foto uit het zoekresultaat over
+  if (own && !own.img && f.img) { own.img = f.img; F.upsertFood(own); }
+  openAmount(own || f, { key: add.key, meal: add.m });
 };
 
 A.foodAddMeal = (el) => {
@@ -340,8 +377,13 @@ function amountHTML() {
   const por = f.portions || [];
   const porLabel = (p) => (hasWeight(p.name) ? p.name : `${p.name} (${gTxt(p.g)} ${unitOf(f)})`);
   const unitChips = [[-1, unitOf(f)], ...por.map((p, i) => [i, porLabel(p)])];
-  return `<div class="fd-am-head"><div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f.src), f.code].filter(Boolean).join(' · '))}</div></div>
+  // Eerste keer loggen en nog geen foto: vraag om een foto (niet verplicht)
+  const cta = !hasAnyPhoto(f) && f.src !== 'nevo' && !f.used && !am.entry
+    ? `<label class="fd-ph-cta">${icon('camera')}<span><b>${t('foodPhotoCta')}</b><small>${t('foodPhotoCtaSub')}</small></span>${photoField('am')}</label>` : '';
+  return `<div class="fd-am-head"><label class="fd-am-ph" aria-label="${t(F.hasOwnPhoto(f.id) ? 'changePhoto' : 'addPhoto')}">${foodThumb(f, 'lg')}<span class="fd-ph-badge">${icon('camera')}</span>${photoField('am')}</label>
+      <div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f.src), f.code].filter(Boolean).join(' · '))}</div></div>
       <button class="icon-btn fd-star ${f.fav ? 'on' : ''}" data-a="foodFav" aria-label="${t('foodFavs')}">${icon('star')}</button></div>
+    ${cta}
     <div class="fd-am-row"><input class="in fd-am-in" id="fd-amt" data-in="foodAmt" inputmode="decimal" value="${fmtNum(am.amt)}" autocomplete="off">
       <div class="chips-scroll fd-units">${unitChips.map(([i, l]) => `<button class="fchip ${am.por === i ? 'on' : ''}" data-a="foodUnit" data-i="${i}">${esc(l)}</button>`).join('')}<button class="fchip ghost" data-a="foodAddPortion">+ ${t('foodPortion')}</button></div></div>
     <div class="fd-tot" id="fd-tot">${totalsHTML()}</div>
@@ -370,6 +412,59 @@ function openAmount(food, { key, meal, entry }) {
   } else if (por.length) { p = 0; amt = 1; }
   am = { food, key, meal, entry: entry || null, amt, por: p };
   openSheet(amountHTML(), { cls: 'fd-am' });
+  // Opgeslagen product van vóór 1.11.0: foto alsnog ophalen
+  if (F.foodById(food.id) && F.needsImg(food) && navigator.onLine) {
+    F.fillImg(food.id).then((got) => {
+      const cur = F.foodById(food.id);
+      if (!got || !cur || !am || am.food.id !== food.id) return;
+      am.food.img = cur.img;
+      refreshAmPhoto();
+    }).catch(() => {});
+  }
+}
+
+// Alleen de foto bovenin vernieuwen (de ingetypte hoeveelheid blijft staan)
+function refreshAmPhoto() {
+  const sh = sheetEl();
+  const th = sh && sh.querySelector('.fd-am-ph .fd-th');
+  if (!th) return;
+  th.outerHTML = foodThumb(am.food, 'lg');
+  const lab = sh.querySelector('.fd-am-ph');
+  lab.setAttribute('aria-label', t(F.hasOwnPhoto(am.food.id) ? 'changePhoto' : 'addPhoto'));
+  if (hasAnyPhoto(am.food)) { const c = sh.querySelector('.fd-ph-cta'); if (c) c.remove(); }
+}
+
+// Eigen foto van een product (vanuit het hoeveelheidsscherm of bij Product aanpassen)
+CH.foodPhoto = async (el) => {
+  const file = el.files && el.files[0];
+  const ctx = el.dataset.ctx;
+  el.value = '';
+  if (!file) return;
+  const f = ctx === 'pf' ? pf && pf.f : am && am.food;
+  if (!f) return;
+  try {
+    const blob = await resizeImage(file, 800);
+    if (!blob) throw new Error('resize');
+    // Product bewaren (ook als het nog niet gelogd is), anders raakt de foto zoek
+    if (!F.foodById(f.id)) F.upsertFood(f);
+    const key = F.photoKey(f.id);
+    forgetPhoto(key);
+    await putPhoto(key, blob);
+    toast(t('photoSaved'), 'check');
+  } catch (e) {
+    console.error(e);
+    toast(t('photoFailed'));
+    return;
+  }
+  if (ctx === 'am' && am && am.food.id === f.id) refreshAmPhoto();
+  if (ctx === 'pf') refreshPfPhoto();
+  refreshBehind();
+};
+
+// Lijst of dagboek achter het scherm bijwerken
+function refreshBehind() {
+  if (route.name === 'foodadd') refreshList();
+  else if (route.name === 'food') render();
 }
 
 IN.foodAmt = (el) => {
@@ -523,9 +618,39 @@ function openProductForm(food, ctx) {
     <p class="muted small">${t('foodLabelHint')}</p>`}
     <div class="field-row"><label class="field"><span>${t('foodPortion')}</span><input id="pf-por" value="${esc(por.name)}" placeholder="${t('foodPortionNamePh')}" autocomplete="off"></label>
       <label class="field"><span>${t('foodPortionG', { u: f.unit === 'ml' ? 'ml' : 'g' })}</span><input id="pf-porg" inputmode="decimal" value="${v(por.g)}"></label></div>
+    ${pf.isNew ? '' : pfPhotoHTML()}
     <button class="btn primary btn-block" data-a="pfSave">${t('save')}</button>
     ${!pf.isNew && f.src === 'own' ? `<button class="btn ghost danger btn-block" data-a="pfDel">${t('foodDeleteProduct')}</button>` : ''}`, { cls: 'fd-am' });
 }
+// Foto bij een bestaand product: toevoegen, vervangen of weghalen
+function pfPhotoHTML() {
+  const f = pf.f;
+  const own = F.hasOwnPhoto(f.id);
+  return `<div class="pf-photo">${foodThumb(f, 'lg')}<div class="pf-photo-btns">
+      <label class="btn secondary">${icon('camera', 'sm')} ${t(own ? 'changePhoto' : 'addPhoto')}${photoField('pf')}</label>
+      ${own ? `<button class="btn danger-ghost" data-a="foodPhotoDel">${icon('trash', 'sm')} ${t('deletePhoto')}</button>` : ''}
+    </div></div>
+    <p class="muted small">${t('foodPhotoHint')}</p>`;
+}
+function refreshPfPhoto() {
+  const sh = sheetEl();
+  const row = sh && sh.querySelector('.pf-photo');
+  if (!row || !pf) return;
+  row.nextElementSibling.remove();
+  row.outerHTML = pfPhotoHTML();
+}
+A.foodPhotoDel = async () => {
+  if (!pf) return;
+  const f = pf.f;
+  const ok = await confirmDialog({ title: t('deletePhotoQ'), text: F.foodName(f), ok: t('delete'), danger: true });
+  if (!ok) return;
+  const key = F.photoKey(f.id);
+  forgetPhoto(key);
+  await deletePhoto(key);
+  refreshPfPhoto();
+  refreshBehind();
+};
+
 A.pfUnit = (el) => {
   pf.f.unit = el.dataset.u;
   sheetEl().querySelectorAll('[data-a="pfUnit"]').forEach((b) => b.classList.toggle('on', b.dataset.u === pf.f.unit));
@@ -559,6 +684,7 @@ A.pfSave = () => {
 A.pfDel = async () => {
   const ok = await confirmDialog({ title: t('foodDeleteProductQ'), text: pf.f.name, ok: t('delete'), danger: true });
   if (!ok) return;
+  forgetPhoto(F.photoKey(pf.f.id));
   F.deleteFood(pf.f.id);
   closeSheet();
   if (route.name === 'foodadd') refreshList(); else render();

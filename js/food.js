@@ -1,7 +1,7 @@
 // Voeding: producten, dagboek, doelen, Open Food Facts en de NEVO-tabel (RIVM).
 // Voedingswaarden staan per 100 g (of 100 ml) in food.n: kcal, p (eiwit), c (koolhydraten), sug (suikers),
 // f (vet), sat (verzadigd vet), fib (vezels), salt (zout). Dagboekregels bewaren een momentopname van de waarden.
-import { S, persist } from './store.js';
+import { S, persist, photoKeys, deletePhoto } from './store.js';
 import { uid, normName, pad, dateStrToTs, addDays } from './util.js';
 
 export const NUTR = ['kcal', 'p', 'c', 'sug', 'f', 'sat', 'fib', 'salt'];
@@ -59,7 +59,11 @@ export function upsertFood(f) {
 export function deleteFood(id) {
   S.foods = S.foods.filter((f) => f.id !== id);
   persist('foods');
+  if (photoKeys.has(photoKey(id))) deletePhoto(photoKey(id));
 }
+// Eigen foto van een product (synchroniseert mee zoals de foto's van apparaten)
+export const photoKey = (id) => 'food|' + id;
+export const hasOwnPhoto = (id) => !!id && photoKeys.has(photoKey(id));
 export const foodName = (f) => (f ? (S.settings.lang === 'en' && f.nameEn ? f.nameEn : f.name) || '?' : '?');
 export const recentFoods = () => S.foods.filter((f) => f.used).sort((a, b) => b.used - a.used);
 export const favFoods = () => S.foods.filter((f) => f.fav).sort((a, b) => foodName(a).localeCompare(foodName(b)));
@@ -166,7 +170,14 @@ export function loadNevo() {
   return nevoP;
 }
 export const nevoGroup = (i) => { const g = nevoGroups[i]; return g ? g[S.settings.lang === 'en' ? 1 : 0] : ''; };
-export const nevoFood = (r) => ({ id: 'nevo-' + r.code, src: 'nevo', nevo: r.code, name: r.nl, nameEn: r.en, brand: '', unit: r.unit, n: { ...r.n }, portions: [] });
+export const nevoFood = (r) => ({ id: 'nevo-' + r.code, src: 'nevo', nevo: r.code, group: r.group, name: r.nl, nameEn: r.en, brand: '', unit: r.unit, n: { ...r.n }, portions: [] });
+// Productgroep van een NEVO-product (ook voor producten die vóór 1.11.0 zijn opgeslagen, zonder group)
+export function groupOf(f) {
+  if (!f || f.src !== 'nevo') return null;
+  if (f.group != null) return f.group;
+  const r = nevo && nevo.find((x) => x.code === f.nevo);
+  return r ? r.group : null;
+}
 
 // ---------- Zoeken (eigen + gebruikte producten en NEVO; online apart) ----------
 function score(key, words) {
@@ -199,7 +210,23 @@ export async function searchLocal(q) {
 }
 
 // ---------- Open Food Facts ----------
-const OFF_FIELDS = 'code,product_name,product_name_nl,product_name_en,generic_name_nl,brands,nutriments,serving_size,serving_quantity,quantity';
+const OFF_FIELDS = 'code,product_name,product_name_nl,product_name_en,generic_name_nl,brands,nutriments,serving_size,serving_quantity,quantity,image_front_small_url';
+// Zoeken geeft niet altijd image_front_small_url; met "images" kunnen we de fotolink zelf maken
+const SEARCH_FIELDS = OFF_FIELDS + ',images';
+const IMG_BASE = 'https://images.openfoodfacts.org/images/products/';
+
+// Foto van de voorkant (200 px), gemaakt door gebruikers van Open Food Facts (CC BY-SA)
+function offImg(p, code) {
+  const u = p.image_front_small_url;
+  if (typeof u === 'string' && u.startsWith(IMG_BASE)) return u;
+  const sel = p.images && p.images.selected && p.images.selected.front;
+  if (!sel || typeof sel !== 'object') return null;
+  const lang = sel.nl ? 'nl' : sel.en ? 'en' : Object.keys(sel)[0];
+  const rev = lang && sel[lang] && sel[lang].rev;
+  if (!/^[a-z]{2}$/.test(lang || '') || !/^\d+$/.test(String(rev || ''))) return null;
+  const folder = code.length > 8 ? code.replace(/^(\d{3})(\d{3})(\d{3})(\d+)$/, '$1/$2/$3/$4') : code;
+  return `${IMG_BASE}${folder}/front_${lang}.${rev}.200.jpg`;
+}
 
 function brandOf(b) {
   if (!b) return '';
@@ -231,7 +258,8 @@ export function offToFood(p, code) {
   const sq = num(p.serving_quantity);
   if (sq && sq > 0 && sq < 5000) portions.push({ name: String(p.serving_size || '').trim().slice(0, 40) || '1×', g: r1(sq) });
   const c = String(code || p.code || '');
-  return { id: 'off-' + c, src: 'off', code: c, name, brand: brandOf(p.brands), unit, n, portions };
+  const img = /^\d{8,14}$/.test(c) ? offImg(p, c) : null;
+  return { id: 'off-' + c, src: 'off', code: c, name, brand: brandOf(p.brands), unit, n, portions, ...(img ? { img } : {}) };
 }
 
 // Product opzoeken op barcode (null = niet gevonden)
@@ -249,7 +277,7 @@ export async function offSearch(q) {
   const clean = String(q).replace(/[:"()[\]{}^~*?\\/!+\-|&]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return [];
   const run = async (qq) => {
-    const r = await fetch('https://search.openfoodfacts.org/search?langs=nl,en&page_size=25&fields=' + OFF_FIELDS + '&q=' + encodeURIComponent(qq));
+    const r = await fetch('https://search.openfoodfacts.org/search?langs=nl,en&page_size=25&fields=' + SEARCH_FIELDS + '&q=' + encodeURIComponent(qq));
     if (!r.ok) throw new Error('search ' + r.status);
     return (await r.json()).hits || [];
   };
@@ -260,4 +288,50 @@ export async function offSearch(q) {
   return hits
     .map((h) => offToFood(h, h.code))
     .filter((f) => f.code && f.name && f.n.kcal != null && !seen.has(f.code) && seen.add(f.code));
+}
+
+// ---------- Foto's aanvullen voor producten van vóór 1.11.0 ----------
+const RETRY = 30 * 864e5;
+export const needsImg = (f) => !!f && f.src === 'off' && !f.img && /^\d{8,14}$/.test(f.code || '') && !(f.imgTried > Date.now() - RETRY);
+
+// Haalt de foto van één opgeslagen product op; true als er een foto bij kwam
+export async function fillImg(id) {
+  const f0 = foodById(id);
+  if (!needsImg(f0)) return false;
+  const p = await offLookup(f0.code);
+  const f = foodById(id);
+  if (!f) return false;
+  if (p && p.img) f.img = p.img; else f.imgTried = Date.now();
+  upsertFood(f);
+  return !!f.img;
+}
+
+// Op de achtergrond, een paar per keer; geeft het aantal nieuwe foto's terug
+let filling = false;
+export async function backfill(max = 12) {
+  if (filling || !navigator.onLine) return 0;
+  filling = true;
+  let n = 0;
+  try {
+    // Productgroep bij NEVO-producten (voor het icoontje)
+    if (S.foods.some((f) => f.src === 'nevo' && f.group == null)) {
+      const rows = await loadNevo().catch(() => null);
+      if (rows) {
+        let changed = 0;
+        for (const f of S.foods) {
+          if (f.src !== 'nevo' || f.group != null) continue;
+          const r = rows.find((x) => x.code === f.nevo);
+          if (r) { f.group = r.group; changed++; }
+        }
+        if (changed) { persist('foods'); n += changed; }
+      }
+    }
+    const todo = S.foods.filter(needsImg).slice(0, max).map((f) => f.id);
+    for (const id of todo) {
+      try { if (await fillImg(id)) n++; } catch (e) { break; }
+    }
+  } finally {
+    filling = false;
+  }
+  return n;
 }

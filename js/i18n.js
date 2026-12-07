@@ -722,7 +722,7 @@ const D = {
   foodAvg: ['Gemiddeld {kcal} kcal en {p} g eiwit per dag · {n} van 7 dagen ingevuld', 'Average {kcal} kcal and {p} g protein per day · {n} of 7 days logged'],
   foodAdd: ['Toevoegen', 'Add'],
   foodAddTo: ['{meal} toevoegen', 'Add to {meal}'],
-  foodAttr: ['Voedingswaarden: Open Food Facts (ODbL) en NEVO. Gebaseerd op gegevens uit NEVO-online versie 2025/9.0, RIVM, Bilthoven (en andere gegevensbronnen).', 'Nutrition data: Open Food Facts (ODbL) and NEVO. Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven (and other data sources).'],
+  foodAttr: ['Voedingswaarden: Open Food Facts (ODbL) en NEVO. Productfoto’s: Open Food Facts-bijdragers (CC BY-SA). Gebaseerd op gegevens uit NEVO-online versie 2025/9.0, RIVM, Bilthoven (en andere gegevensbronnen).', 'Nutrition data: Open Food Facts (ODbL) and NEVO. Product photos: Open Food Facts contributors (CC BY-SA). Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven (and other data sources).'],
   foodAttrNevo: ['Gebaseerd op gegevens uit NEVO-online versie 2025/9.0, RIVM, Bilthoven.', 'Based on data from NEVO online version 2025/9.0, RIVM, Bilthoven.'],
   foodGoals: ['Doelen', 'Goals'],
   foodNewOwn: ['Nieuw eigen product', 'New own product'],
@@ -821,6 +821,10 @@ const D = {
   wnAll: ['Alle updates', 'All updates'],
   updReady: ['Nieuwe versie klaar', 'New version ready'],
   updReload: ['Vernieuwen', 'Refresh'],
+  // Productfoto's (1.11.0)
+  foodPhotoCta: ['Maak een foto van het product', 'Take a photo of the product'],
+  foodPhotoCtaSub: ['Dan herken je het de volgende keer meteen in je lijst', 'So you spot it straight away in your list next time'],
+  foodPhotoHint: ['Je eigen foto komt in plaats van de foto van Open Food Facts en gaat mee naar je account.', 'Your own photo replaces the Open Food Facts photo and is saved to your account.'],
 };
 
 export const SUGGEST = {
