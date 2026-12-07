@@ -272,17 +272,18 @@ export async function offLookup(code) {
   return offToFood(j.product, code);
 }
 
-// Zoeken op naam (alleen op verzoek: Open Food Facts staat ~10 zoekopdrachten per minuut toe)
-export async function offSearch(q) {
+// Zoeken op naam. Open Food Facts vraagt om zuinig te zoeken: de app zoekt pas na een pauze in het typen
+// (zie views/food.js) en onthoudt resultaten per zoekterm. signal = AbortSignal om een oude zoekopdracht af te breken.
+export async function offSearch(q, signal) {
   const clean = String(q).replace(/[:"()[\]{}^~*?\\/!+\-|&]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return [];
   const run = async (qq) => {
-    const r = await fetch('https://search.openfoodfacts.org/search?langs=nl,en&page_size=25&fields=' + SEARCH_FIELDS + '&q=' + encodeURIComponent(qq));
+    const r = await fetch('https://search.openfoodfacts.org/search?langs=nl,en&page_size=25&fields=' + SEARCH_FIELDS + '&q=' + encodeURIComponent(qq), { signal });
     if (!r.ok) throw new Error('search ' + r.status);
     return (await r.json()).hits || [];
   };
   // Eerst alleen producten die in Nederland verkocht worden; niets gevonden, dan wereldwijd
-  let hits = await run(`${clean} countries:"en:netherlands"`).catch(() => []);
+  let hits = await run(`${clean} countries:"en:netherlands"`).catch((e) => { if (e.name === 'AbortError') throw e; return []; });
   if (!hits.length) hits = await run(clean);
   const seen = new Set();
   return hits

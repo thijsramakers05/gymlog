@@ -1022,3 +1022,10 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .pf-photo-btns { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .pf-photo-btns .btn { height: 40px; justify-content: center; }
 .pf-photo + .muted { margin: 0 0 12px; }
+/* ---------- Online zoeken (1.12.0) ---------- */
+.fd-online-wait { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 14px 0 6px; font-size: 13.5px; color: var(--text-3); }
+.fd-online-wait { animation: fd-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes fd-pulse { from { opacity: 0.45; } }
+.fd-online-msg { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 14px 0 6px; font-size: 13.5px; color: var(--text-2); text-align: center; }
+.fd-online-msg > span { display: flex; align-items: center; gap: 6px; }
+.fd-online-msg .btn { height: 38px; padding: 0 16px; }

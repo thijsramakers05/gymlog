@@ -14,7 +14,8 @@ const mealLabel = (m) => t('meal_' + m);
 const kcalTxt = (v) => fmtBig(v || 0);
 const gTxt = (v) => fmtNum(Math.round((v || 0) * 10) / 10);
 const unitOf = (x) => (x && x.unit === 'ml' ? 'ml' : 'g');
-const srcLabel = (s) => ({ off: 'Open Food Facts', nevo: 'NEVO', own: t('foodOwn'), quick: t('foodQuick') }[s] || '');
+// Bron staat alleen onderaan (bronvermelding); bij een product alleen "Eigen product" of de NEVO-productgroep
+const srcLabel = (f) => (f.src === 'own' ? t('foodOwn') : f.src === 'quick' ? t('foodQuick') : f.src === 'nevo' ? F.nevoGroup(F.groupOf(f)) : '');
 
 // "150 gram" of "1 pot (150 g)" heeft het gewicht al in de naam
 const hasWeight = (name) => /\d\s*(g|gr|gram|ml)\b/i.test(name);
@@ -193,18 +194,20 @@ A.foodMealMenu = async (el) => {
 };
 
 // ---------- Toevoegen ----------
-let add = { q: '', seg: 'recent', results: null, online: null, busy: false, added: 0 };
+let add = { q: '', seg: 'recent', results: null, online: null, busy: false, err: null, added: 0 };
+const MIN_ONLINE = 3; // minimaal aantal tekens voordat er vanzelf online gezocht wordt
+let nevoReady = false;
 
 function resRow(x) {
   if (x.nevo) {
     const r = x.nevo;
-    return `<button class="fd-res" data-a="foodPickNevo" data-code="${r.code}">${foodThumb(nevoThumbFood(r))}<span class="fd-row-main"><b>${esc(S.settings.lang === 'en' ? r.en : r.nl)}</b><small>NEVO · ${esc(F.nevoGroup(r.group))}</small></span><span class="fd-res-k">${kcalTxt(r.n.kcal)}<small>/100 ${unitOf(r)}</small></span></button>`;
+    return `<button class="fd-res" data-a="foodPickNevo" data-code="${r.code}">${foodThumb(nevoThumbFood(r))}<span class="fd-row-main"><b>${esc(S.settings.lang === 'en' ? r.en : r.nl)}</b><small>${esc(F.nevoGroup(r.group))}</small></span><span class="fd-res-k">${kcalTxt(r.n.kcal)}<small>/100 ${unitOf(r)}</small></span></button>`;
   }
   const f = x.food;
-  const sub = [f.brand, f.fav ? '★' : '', srcLabel(f.src)].filter(Boolean).join(' · ');
+  const sub = [f.brand, f.fav ? '★' : '', srcLabel(f)].filter(Boolean).join(' · ');
   return `<button class="fd-res" data-a="foodPick" data-fid="${esc(f.id)}">${foodThumb(f)}<span class="fd-row-main"><b>${esc(F.foodName(f))}</b><small>${esc(sub)}</small></span><span class="fd-res-k">${f.n.kcal == null ? '?' : kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
 }
-const onlineRow = (f, i) => `<button class="fd-res" data-a="foodPickOnline" data-i="${i}">${foodThumb(F.foodById(f.id) || f)}<span class="fd-row-main"><b>${esc(f.name)}</b><small>${esc([f.brand, 'Open Food Facts'].filter(Boolean).join(' · '))}</small></span><span class="fd-res-k">${kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
+const onlineRow = (f, i) => `<button class="fd-res" data-a="foodPickOnline" data-i="${i}">${foodThumb(F.foodById(f.id) || f)}<span class="fd-row-main"><b>${esc(f.name)}</b><small>${esc(f.brand || '')}</small></span><span class="fd-res-k">${kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
 
 function addListHTML(key, m) {
   if (add.q.trim()) {
@@ -214,10 +217,14 @@ function addListHTML(key, m) {
     else if (local.length) h = `<div class="list-card">${local.map(resRow).join('')}</div>`;
     else h = `<p class="muted center small pad">${t('foodNoLocal')}</p>`;
     if (add.online) {
-      h += `<div class="section-head"><h2>Open Food Facts</h2></div>`;
+      h += `<div class="section-head"><h2>${t('foodOnline')}</h2></div>`;
       h += add.online.length ? `<div class="list-card">${add.online.map(onlineRow).join('')}</div>` : `<p class="muted center small pad">${t('foodNoOnline')}</p>`;
-    } else {
-      h += `<button class="btn secondary btn-block" data-a="foodSearchOnline" ${add.busy ? 'disabled' : ''}>${icon('globe', 'sm')} ${add.busy ? t('loading') : t('foodSearchOnline', { q: esc(add.q.trim()) })}</button>`;
+    } else if (add.err) {
+      // Geen internet of Open Food Facts reageert niet: lokale resultaten blijven gewoon staan
+      h += `<div class="fd-online-msg"><span>${icon(add.err === 'net' ? 'cloud' : 'warn', 'sm')} ${t(add.err === 'net' ? 'foodNoNet' : 'foodOnlineFail')}</span>
+        <button class="btn secondary" data-a="foodSearchOnline">${icon('refresh', 'sm')} ${t('retry')}</button></div>`;
+    } else if (add.busy || add.q.trim().length >= MIN_ONLINE) {
+      h += `<p class="fd-online-wait">${icon('globe', 'sm')} ${t('foodSearching')}</p>`;
     }
     h += `<button class="btn ghost btn-block" data-a="foodOwnNew">${icon('plus', 'sm')} ${t('foodNewOwnNamed', { q: esc(add.q.trim()) })}</button>`;
     return h;
@@ -251,6 +258,8 @@ registerView('foodadd', (key, m, seg) => {
 }, { tab: 'food', noTabs: true, after: () => {
   const q = document.getElementById('fd-q');
   if (q) q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); A.foodSearchOnline(); } });
+  // NEVO alvast laden: eerste zoekopdracht is dan meteen klaar en bewaarde basisproducten tonen hun productgroep
+  if (!nevoReady) F.loadNevo().then(() => { nevoReady = true; if (route.name === 'foodadd' && !add.q.trim()) refreshList(); }).catch(() => {});
 } });
 
 const refreshList = () => { const l = document.getElementById('fd-list'); if (l) l.innerHTML = addListHTML(add.key, add.m); };
@@ -261,29 +270,56 @@ const runLocal = debounce(async () => {
   add.results = r;
   refreshList();
 }, 160);
+
+// ---------- Online zoeken (automatisch na een pauze in het typen) ----------
+const onlineCache = new Map(); // zoekterm → resultaten (deze sessie)
+const cacheKey = (q) => q.trim().toLowerCase().replace(/\s+/g, ' ');
+let onlineCtl = null;
+
+async function searchOnline(manual) {
+  const q = add.q.trim();
+  if (route.name !== 'foodadd' || !q || (!manual && q.length < MIN_ONLINE)) return;
+  const k = cacheKey(q);
+  if (onlineCache.has(k)) { add.online = onlineCache.get(k); add.err = null; add.busy = false; refreshList(); return; }
+  if (onlineCtl) onlineCtl.abort();
+  if (!navigator.onLine) { add.err = 'net'; add.busy = false; refreshList(); return; }
+  const ctl = new AbortController();
+  onlineCtl = ctl;
+  add.busy = true;
+  add.err = null;
+  refreshList();
+  try {
+    const r = await F.offSearch(q, ctl.signal);
+    onlineCache.set(k, r);
+    if (onlineCache.size > 40) onlineCache.delete(onlineCache.keys().next().value);
+    if (cacheKey(add.q) === k) add.online = r;
+  } catch (e) {
+    if (e.name === 'AbortError') return; // er loopt al een nieuwere zoekopdracht
+    if (cacheKey(add.q) === k) add.err = navigator.onLine ? 'fail' : 'net';
+  }
+  if (onlineCtl === ctl) { onlineCtl = null; add.busy = false; }
+  refreshList();
+}
+const runOnline = debounce(() => searchOnline(false), 800);
+
 IN.foodQ = (el) => {
   add.q = el.value;
-  add.online = null;
-  add.results = add.q.trim() ? null : add.results;
-  if (add.q.trim()) runLocal();
+  const q = add.q.trim();
+  add.results = q ? null : add.results;
+  add.err = null;
+  add.online = onlineCache.get(cacheKey(q)) || null;
+  // Oude zoekopdracht is niet meer nodig
+  if (onlineCtl) { onlineCtl.abort(); onlineCtl = null; }
+  add.busy = false;
+  if (q) runLocal();
+  if (q.length >= MIN_ONLINE && !add.online) runOnline();
   refreshList();
 };
 A.foodSeg = (el) => { add.seg = el.dataset.s; refreshList(); };
 A.foodAdd = (el) => { add.key = null; go(`foodadd/${el.dataset.k}/${el.dataset.m}`); };
 
-A.foodSearchOnline = async () => {
-  const q = add.q.trim();
-  if (!q || add.busy) return;
-  add.busy = true;
-  refreshList();
-  try {
-    add.online = await F.offSearch(q);
-  } catch (e) {
-    toast(t('foodOffline'), 'warn');
-  }
-  add.busy = false;
-  refreshList();
-};
+// Enter of "Opnieuw proberen": meteen zoeken (ook bij minder dan 3 tekens)
+A.foodSearchOnline = () => searchOnline(true);
 
 A.foodPick = (el) => { const f = F.foodById(el.dataset.fid); if (f) openAmount(f, { key: add.key, meal: add.m }); };
 A.foodPickNevo = async (el) => {
@@ -381,7 +417,7 @@ function amountHTML() {
   const cta = !hasAnyPhoto(f) && f.src !== 'nevo' && !f.used && !am.entry
     ? `<label class="fd-ph-cta">${icon('camera')}<span><b>${t('foodPhotoCta')}</b><small>${t('foodPhotoCtaSub')}</small></span>${photoField('am')}</label>` : '';
   return `<div class="fd-am-head"><label class="fd-am-ph" aria-label="${t(F.hasOwnPhoto(f.id) ? 'changePhoto' : 'addPhoto')}">${foodThumb(f, 'lg')}<span class="fd-ph-badge">${icon('camera')}</span>${photoField('am')}</label>
-      <div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f.src), f.code].filter(Boolean).join(' · '))}</div></div>
+      <div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f), f.code].filter(Boolean).join(' · '))}</div></div>
       <button class="icon-btn fd-star ${f.fav ? 'on' : ''}" data-a="foodFav" aria-label="${t('foodFavs')}">${icon('star')}</button></div>
     ${cta}
     <div class="fd-am-row"><input class="in fd-am-in" id="fd-amt" data-in="foodAmt" inputmode="decimal" value="${fmtNum(am.amt)}" autocomplete="off">

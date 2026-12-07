@@ -1,8 +1,17 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.11.0';
+export const VERSION = '1.12.0';
 
 export const CHANGES = [
+  {
+    v: '1.12.0',
+    date: '2026-12-07',
+    items: [
+      ['Zoeken gaat nu vanzelf ook online: stop even met typen en de producten verschijnen onder "Online".', 'Search now goes online by itself: pause typing and products appear under "Online".'],
+      ['Geen internet? Dan zie je gewoon je eigen producten en de basisproducten.', 'No internet? You simply see your own products and the basic foods.'],
+      ['Rustigere lijsten: de bron (Open Food Facts, NEVO) staat niet meer bij elk product, alleen onderaan.', 'Cleaner lists: the source (Open Food Facts, NEVO) is no longer shown on every product, only at the bottom.'],
+    ],
+  },
   {
     v: '1.11.0',
     date: '2026-12-07',
