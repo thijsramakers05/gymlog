@@ -11,6 +11,9 @@ export const S = {
   active: null,
   deletedLib: [],
   photoRevs: {},
+  foods: [],     // voedingsmiddelen: gescand (Open Food Facts), NEVO of eigen product
+  foodDays: {},  // voedingsdagboek per dag: { 'JJJJ-MM-DD': { id, items: [...] } }
+  meals: [],     // vaste maaltijden
 };
 
 export const DEFAULT_SETTINGS = {
@@ -24,8 +27,8 @@ export const DEFAULT_SETTINGS = {
   seeded: false,
 };
 
-const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs'];
-const OBJ_KEYS = { meta: true, settings: true, photoRevs: true };
+const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals'];
+const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true };
 let db = null;
 
 const wrap = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });

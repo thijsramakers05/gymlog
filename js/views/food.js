@@ -1,0 +1,649 @@
+// Voeding: dagboek per dag met doelen, toevoegen via zoeken/scannen, eigen producten en vaste maaltijden.
+import { S, persist } from '../store.js';
+import { A, IN, registerView, render, go, route } from '../core.js';
+import { t } from '../i18n.js';
+import { esc, icon, fmtNum, fmtBig, fmtDate, fmtDateLong, uid, parseNum, debounce, clone } from '../util.js';
+import * as F from '../food.js';
+import { navBar } from './shared.js';
+import { columnChart } from '../charts.js';
+import { openSheet, closeSheet, updateSheet, sheetEl, actionSheet, confirmDialog, promptText, toast, choose } from '../ui.js';
+import { scanBarcode } from '../scanner.js';
+
+const mealLabel = (m) => t('meal_' + m);
+const kcalTxt = (v) => fmtBig(v || 0);
+const gTxt = (v) => fmtNum(Math.round((v || 0) * 10) / 10);
+const unitOf = (x) => (x && x.unit === 'ml' ? 'ml' : 'g');
+const srcLabel = (s) => ({ off: 'Open Food Facts', nevo: 'NEVO', own: t('foodOwn'), quick: t('foodQuick') }[s] || '');
+
+// "150 gram" of "1 pot (150 g)" heeft het gewicht al in de naam
+const hasWeight = (name) => /\d\s*(g|gr|gram|ml)\b/i.test(name);
+
+// Hoeveelheid van een dagboekregel, bijv. "2 × 1 snee (70 g)" of "150 g"
+function amountText(e) {
+  if (e.src === 'quick') return '';
+  if (e.por) return `${fmtNum(e.amt)} × ${e.por.name}${hasWeight(e.por.name) && e.amt === 1 ? '' : ` (${gTxt(e.g)} ${unitOf(e)})`}`;
+  return `${gTxt(e.g)} ${unitOf(e)}`;
+}
+
+// ---------- Dagboek ----------
+function ring(eaten, goal) {
+  const R = 52;
+  const C = 2 * Math.PI * R;
+  const pct = goal ? Math.min(1, eaten / goal) : 0;
+  const over = goal && eaten > goal;
+  const left = Math.round(goal - eaten);
+  return `<div class="fd-ring ${over ? 'over' : ''}">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" class="fd-ring-bg"/>${pct > 0 ? `<circle cx="60" cy="60" r="${R}" class="fd-ring-fg" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>` : ''}</svg>
+    <div class="fd-ring-c"><b>${kcalTxt(Math.abs(left))}</b><span>${over ? t('foodOver') : t('foodLeft')}</span></div>
+  </div>`;
+}
+function macroBar(k, val, goal) {
+  const pct = goal ? Math.min(100, (val / goal) * 100) : 0;
+  return `<div class="fd-macro m-${k}"><div class="fd-macro-top"><span>${t('nut_' + k)}</span><b>${gTxt(Math.round(val))}<small> / ${fmtNum(goal)} g</small></b></div><div class="fd-bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+}
+
+function weekCard(key) {
+  const g = F.goals();
+  const bars = [];
+  let sumK = 0; let sumP = 0; let n = 0;
+  for (let i = 6; i >= 0; i--) {
+    const k = F.shiftKey(key, -i);
+    const s = F.sumDay(k);
+    if (s.kcal) { sumK += s.kcal; sumP += s.p; n++; }
+    const dg = F.dayGoals(k);
+    bars.push({ label: new Date(F.keyTs(k)).toLocaleDateString(S.settings.lang === 'en' ? 'en-GB' : 'nl-NL', { weekday: 'narrow' }), value: Math.round(s.kcal), tip: `<b>${kcalTxt(s.kcal)} kcal</b><span>${esc(fmtDate(F.keyTs(k)))} · ${t('foodGoalShort')} ${kcalTxt(dg.kcal)}</span><span>${t('nut_p')}: ${gTxt(Math.round(s.p))} g</span>` });
+  }
+  if (!n) return '';
+  return `<div class="card"><h3 class="card-h">${icon('chart', 'sm')} ${t('foodWeek')}</h3>
+    ${columnChart({ bars, goal: g.kcal, allLabels: true, height: 150, yFmt: (v) => fmtBig(v) })}
+    <p class="muted small center">${t('foodAvg', { kcal: kcalTxt(sumK / n), p: Math.round(sumP / n), n })}</p></div>`;
+}
+
+function mealCard(key, m, items) {
+  const tot = F.sumItems(items);
+  return `<div class="card fd-meal">
+    <div class="fd-meal-h"><h3>${mealLabel(m)}</h3>${items.length ? `<span class="muted small">${kcalTxt(tot.kcal)} kcal</span>` : ''}<button class="icon-btn" data-a="foodMealMenu" data-m="${m}" data-k="${key}" aria-label="${t('more')}">${icon('more')}</button></div>
+    ${items.map((e) => `<button class="fd-row" data-a="foodEditEntry" data-id="${e.id}" data-k="${key}"><span class="fd-row-main"><b>${esc(F.entryName(e) || t('foodQuick'))}</b><small>${esc([e.brand, amountText(e)].filter(Boolean).join(' · '))}</small></span><span class="fd-row-kcal">${kcalTxt(e.n.kcal)}</span></button>`).join('')}
+    <button class="fd-add" data-a="foodAdd" data-m="${m}" data-k="${key}">${icon('plus', 'sm')} ${t('foodAdd')}</button>
+  </div>`;
+}
+
+export const attribution = () => `<p class="fd-attr">${t('foodAttr')}</p>`;
+
+registerView('food', (keyParam) => {
+  const key = /^\d{4}-\d{2}-\d{2}$/.test(keyParam || '') ? keyParam : F.todayKey();
+  const today = F.todayKey();
+  const day = F.getDay(key);
+  const tot = F.sumItems(day.items);
+  const g = F.dayGoals(key);
+  const wos = F.dayWorkouts(key);
+  const dayTitle = key === today ? t('today') : key === F.shiftKey(today, -1) ? t('yesterday') : fmtDate(F.keyTs(key));
+  const train = wos.length || (S.active && key === today)
+    ? `<div class="fd-train">${icon('dumbbell', 'sm')}<span>${t('foodTrainDay')}${wos.length ? ': ' + esc(wos.map((s) => s.name).join(', ')) : ''}</span>${g.extra ? `<b>+${kcalTxt(g.extra)} kcal</b>` : ''}</div>` : '';
+  return `<header class="big-head"><h1>${t('tabFood')}</h1><button class="icon-btn" data-a="foodMenu" aria-label="${t('more')}">${icon('more')}</button></header>
+    <div class="fd-date">
+      <button class="icon-btn" data-a="foodDay" data-k="${F.shiftKey(key, -1)}" aria-label="${t('foodPrevDay')}">${icon('chevL')}</button>
+      <button class="fd-date-l" data-a="foodToday"><b class="cap-first">${esc(dayTitle)}</b><small class="cap-first">${esc(fmtDateLong(F.keyTs(key)))}</small></button>
+      <button class="icon-btn" data-a="foodDay" data-k="${F.shiftKey(key, 1)}" ${key >= today ? 'disabled' : ''} aria-label="${t('foodNextDay')}">${icon('chevR')}</button>
+    </div>
+    <div class="card fd-sum">
+      <div class="fd-sum-top">${ring(tot.kcal, g.kcal)}
+        <div class="fd-sum-nums"><div><span class="muted small">${t('foodEaten')}</span><b>${kcalTxt(tot.kcal)}</b></div><div><span class="muted small">${t('foodGoalShort')}</span><b>${kcalTxt(g.kcal)}</b></div><button class="link small" data-a="foodGoals">${t('foodGoalsEdit')}</button></div>
+      </div>
+      <div class="fd-macros">${['p', 'c', 'f'].map((k) => macroBar(k, tot[k], g[k])).join('')}</div>
+      ${train}
+    </div>
+    ${F.MEALS.map((m) => mealCard(key, m, day.items.filter((e) => e.meal === m))).join('')}
+    ${weekCard(key)}
+    ${attribution()}`;
+}, { tab: 'food' });
+
+A.foodDay = (el) => go('food/' + el.dataset.k, true);
+A.foodToday = () => go('food', true);
+
+// ---------- Menu's ----------
+A.foodMenu = async () => {
+  const v = await actionSheet({
+    title: t('tabFood'),
+    options: [
+      { label: t('foodGoals'), value: 'goals', icon: 'sliders' },
+      { label: t('foodNewOwn'), value: 'own', icon: 'plus' },
+      { label: t('foodMyProducts'), value: 'mine', icon: 'list' },
+      { label: t('foodAbout'), value: 'about', icon: 'info' },
+    ],
+  });
+  if (v === 'goals') openGoals();
+  else if (v === 'own') openProductForm(null, {});
+  else if (v === 'mine') { add.key = null; go(`foodadd/${route.params[0] || F.todayKey()}/${F.mealNow()}/mine`); }
+  else if (v === 'about') {
+    openSheet(`<h3 class="sheet-title">${t('foodAbout')}</h3><div class="fd-about">${t('foodAboutText')}</div>${attribution()}
+      <button class="btn secondary btn-block" data-a="closeSheet">${t('close')}</button>`);
+  }
+};
+
+A.foodMealMenu = async (el) => {
+  const m = el.dataset.m;
+  const key = el.dataset.k;
+  const day = F.getDay(key);
+  const items = day.items.filter((e) => e.meal === m);
+  const prevKey = F.shiftKey(key, -1);
+  const prevItems = F.getDay(prevKey).items.filter((e) => e.meal === m);
+  const opts = [];
+  if (prevItems.length) opts.push({ label: t('foodCopyPrev'), value: 'prev', icon: 'copy' });
+  if (items.length) {
+    if (key !== F.todayKey()) opts.push({ label: t('foodCopyToday'), value: 'today', icon: 'copy' });
+    opts.push({ label: t('foodSaveMeal'), value: 'save', icon: 'note' });
+    opts.push({ label: t('foodClearMeal'), value: 'clear', icon: 'trash', danger: true });
+  }
+  if (!opts.length) { go(`foodadd/${key}/${m}`); return; }
+  const v = await actionSheet({ title: mealLabel(m), sub: fmtDateLong(F.keyTs(key)), options: opts });
+  const copyTo = (k, list) => {
+    const d = F.getDay(k);
+    list.forEach((e) => d.items.push({ ...clone(e), id: uid(), meal: m, t: Date.now() }));
+    F.saveDay(d);
+  };
+  if (v === 'prev') { copyTo(key, prevItems); toast(t('foodCopied', { n: prevItems.length }), 'check'); render(); }
+  else if (v === 'today') { copyTo(F.todayKey(), items); toast(t('foodCopied', { n: items.length }), 'check'); }
+  else if (v === 'save') {
+    const name = await promptText({ title: t('foodSaveMeal'), text: t('foodSaveMealText'), value: mealLabel(m) });
+    if (!name) return;
+    S.meals.push({ id: uid(), name, items: items.map((e) => ({ ...clone(e), id: uid() })) });
+    persist('meals');
+    toast(t('foodMealSaved'), 'check');
+  } else if (v === 'clear') {
+    const ok = await confirmDialog({ title: t('foodClearMealQ', { meal: mealLabel(m) }), ok: t('delete'), danger: true });
+    if (!ok) return;
+    day.items = day.items.filter((e) => e.meal !== m);
+    F.saveDay(day);
+    render();
+  }
+};
+
+// ---------- Toevoegen ----------
+let add = { q: '', seg: 'recent', results: null, online: null, busy: false, added: 0 };
+
+function resRow(x) {
+  if (x.nevo) {
+    const r = x.nevo;
+    return `<button class="fd-res" data-a="foodPickNevo" data-code="${r.code}"><span class="fd-row-main"><b>${esc(S.settings.lang === 'en' ? r.en : r.nl)}</b><small>NEVO · ${esc(F.nevoGroup(r.group))}</small></span><span class="fd-res-k">${kcalTxt(r.n.kcal)}<small>/100 ${unitOf(r)}</small></span></button>`;
+  }
+  const f = x.food;
+  const sub = [f.brand, f.fav ? '★' : '', srcLabel(f.src)].filter(Boolean).join(' · ');
+  return `<button class="fd-res" data-a="foodPick" data-fid="${esc(f.id)}"><span class="fd-row-main"><b>${esc(F.foodName(f))}</b><small>${esc(sub)}</small></span><span class="fd-res-k">${f.n.kcal == null ? '?' : kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
+}
+const onlineRow = (f, i) => `<button class="fd-res" data-a="foodPickOnline" data-i="${i}"><span class="fd-row-main"><b>${esc(f.name)}</b><small>${esc([f.brand, 'Open Food Facts'].filter(Boolean).join(' · '))}</small></span><span class="fd-res-k">${kcalTxt(f.n.kcal)}<small>/100 ${unitOf(f)}</small></span></button>`;
+
+function addListHTML(key, m) {
+  if (add.q.trim()) {
+    const local = add.results;
+    let h = '';
+    if (local === null) h = `<p class="muted center pad">${t('loading')}</p>`;
+    else if (local.length) h = `<div class="list-card">${local.map(resRow).join('')}</div>`;
+    else h = `<p class="muted center small pad">${t('foodNoLocal')}</p>`;
+    if (add.online) {
+      h += `<div class="section-head"><h2>Open Food Facts</h2></div>`;
+      h += add.online.length ? `<div class="list-card">${add.online.map(onlineRow).join('')}</div>` : `<p class="muted center small pad">${t('foodNoOnline')}</p>`;
+    } else {
+      h += `<button class="btn secondary btn-block" data-a="foodSearchOnline" ${add.busy ? 'disabled' : ''}>${icon('globe', 'sm')} ${add.busy ? t('loading') : t('foodSearchOnline', { q: esc(add.q.trim()) })}</button>`;
+    }
+    h += `<button class="btn ghost btn-block" data-a="foodOwnNew">${icon('plus', 'sm')} ${t('foodNewOwnNamed', { q: esc(add.q.trim()) })}</button>`;
+    return h;
+  }
+  const segs = [['recent', t('foodRecent')], ['fav', t('foodFavs')], ['mine', t('foodMine')], ['meals', t('foodMeals')]];
+  let list = '';
+  if (add.seg === 'meals') {
+    list = S.meals.length
+      ? `<div class="list-card">${S.meals.map((ml) => { const s = F.sumItems(ml.items); return `<div class="fd-res"><button class="fd-row-main" data-a="foodAddMeal" data-id="${ml.id}"><b>${esc(ml.name)}</b><small>${esc(ml.items.map((e) => F.entryName(e)).join(', '))}</small></button><span class="fd-res-k">${kcalTxt(s.kcal)}<small>kcal</small></span><button class="icon-btn" data-a="foodMealEdit" data-id="${ml.id}" aria-label="${t('more')}">${icon('more')}</button></div>`; }).join('')}</div>`
+      : `<p class="muted center small pad">${t('foodNoMeals')}</p>`;
+  } else {
+    const foods = add.seg === 'fav' ? F.favFoods() : add.seg === 'mine' ? F.ownFoods() : F.recentFoods().slice(0, 40);
+    list = foods.length ? `<div class="list-card">${foods.map((f) => resRow({ food: f })).join('')}</div>`
+      : `<p class="muted center small pad">${t(add.seg === 'fav' ? 'foodNoFavs' : add.seg === 'mine' ? 'foodNoMine' : 'foodNoRecent')}</p>`;
+    if (add.seg === 'mine') list += `<button class="btn secondary btn-block" data-a="foodOwnNew">${icon('plus', 'sm')} ${t('foodNewOwn')}</button>`;
+  }
+  return `<div class="seg">${segs.map(([k, l]) => `<button class="${add.seg === k ? 'on' : ''}" data-a="foodSeg" data-s="${k}">${l}</button>`).join('')}</div>${list}`;
+}
+
+registerView('foodadd', (key, m, seg) => {
+  key = /^\d{4}-\d{2}-\d{2}$/.test(key || '') ? key : F.todayKey();
+  m = F.MEALS.includes(m) ? m : F.mealNow();
+  if (add.key !== key || add.m !== m) add = { key, m, q: '', seg: seg || (F.recentFoods().length ? 'recent' : 'mine'), results: null, online: null, busy: false, added: 0 };
+  return `${navBar({ title: t('foodAddTo', { meal: mealLabel(m) }), backTo: 'food/' + key, right: add.added ? `<button class="link strong" data-a="back" data-to="food/${key}">${t('done')}</button>` : '' })}
+    <div class="fd-add-top">
+      <div class="search"><span>${icon('search')}</span><input id="fd-q" data-in="foodQ" value="${esc(add.q)}" placeholder="${t('foodSearchPh')}" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"></div>
+      <div class="fd-add-btns"><button class="btn primary" data-a="foodScan">${icon('camera', 'sm')} ${t('foodScan')}</button><button class="btn secondary" data-a="foodQuickAdd">${icon('flame', 'sm')} ${t('foodQuick')}</button></div>
+    </div>
+    <div id="fd-list">${addListHTML(key, m)}</div>
+    ${attribution()}`;
+}, { tab: 'food', noTabs: true, after: () => {
+  const q = document.getElementById('fd-q');
+  if (q) q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); A.foodSearchOnline(); } });
+} });
+
+const refreshList = () => { const l = document.getElementById('fd-list'); if (l) l.innerHTML = addListHTML(add.key, add.m); };
+const runLocal = debounce(async () => {
+  const q = add.q;
+  const r = await F.searchLocal(q);
+  if (q !== add.q) return;
+  add.results = r;
+  refreshList();
+}, 160);
+IN.foodQ = (el) => {
+  add.q = el.value;
+  add.online = null;
+  add.results = add.q.trim() ? null : add.results;
+  if (add.q.trim()) runLocal();
+  refreshList();
+};
+A.foodSeg = (el) => { add.seg = el.dataset.s; refreshList(); };
+A.foodAdd = (el) => { add.key = null; go(`foodadd/${el.dataset.k}/${el.dataset.m}`); };
+
+A.foodSearchOnline = async () => {
+  const q = add.q.trim();
+  if (!q || add.busy) return;
+  add.busy = true;
+  refreshList();
+  try {
+    add.online = await F.offSearch(q);
+  } catch (e) {
+    toast(t('foodOffline'), 'warn');
+  }
+  add.busy = false;
+  refreshList();
+};
+
+A.foodPick = (el) => { const f = F.foodById(el.dataset.fid); if (f) openAmount(f, { key: add.key, meal: add.m }); };
+A.foodPickNevo = async (el) => {
+  const rows = await F.loadNevo();
+  const r = rows.find((x) => String(x.code) === el.dataset.code);
+  if (r) openAmount(F.foodById('nevo-' + r.code) || F.nevoFood(r), { key: add.key, meal: add.m });
+};
+A.foodPickOnline = (el) => {
+  const f = add.online && add.online[+el.dataset.i];
+  if (f) openAmount(F.foodById(f.id) || f, { key: add.key, meal: add.m });
+};
+
+A.foodAddMeal = (el) => {
+  const ml = S.meals.find((x) => x.id === el.dataset.id);
+  if (!ml) return;
+  const d = F.getDay(add.key);
+  ml.items.forEach((e) => d.items.push({ ...clone(e), id: uid(), meal: add.m, t: Date.now() }));
+  F.saveDay(d);
+  added(t('foodAddedMeal', { name: ml.name }));
+};
+A.foodMealEdit = async (el) => {
+  const ml = S.meals.find((x) => x.id === el.dataset.id);
+  if (!ml) return;
+  const v = await actionSheet({ title: ml.name, options: [{ label: t('rename'), value: 'ren', icon: 'note' }, { label: t('delete'), value: 'del', icon: 'trash', danger: true }] });
+  if (v === 'ren') {
+    const n = await promptText({ title: t('rename'), value: ml.name });
+    if (n) { ml.name = n; persist('meals'); refreshList(); }
+  } else if (v === 'del') {
+    const ok = await confirmDialog({ title: t('foodDeleteMealQ'), text: ml.name, ok: t('delete'), danger: true });
+    if (ok) { S.meals = S.meals.filter((x) => x.id !== ml.id); persist('meals'); refreshList(); }
+  }
+};
+
+function added(msg) {
+  add.added++;
+  toast(msg, 'check');
+  render();
+}
+
+// ---------- Scannen ----------
+async function findByCode(code) {
+  const own = F.foodByCode(code);
+  if (own) return own;
+  toast(t('foodLooking'), 'search');
+  return F.offLookup(code);
+}
+A.foodScan = async () => {
+  let code = await scanBarcode();
+  if (code === 'manual') {
+    code = await promptText({ title: t('scanManual'), text: t('scanManualText'), inputmode: 'numeric', placeholder: '8710…' });
+    code = code ? code.replace(/\D/g, '') : '';
+  }
+  if (!code) return;
+  let f = null;
+  try { f = await findByCode(code); } catch (e) { toast(t('foodOffline'), 'warn'); return; }
+  if (f && f.name && f.n.kcal != null) { openAmount(f, { key: add.key || F.todayKey(), meal: add.m || F.mealNow() }); return; }
+  // Niet gevonden of onvolledig: zelf invullen (de barcode wordt onthouden)
+  const c = await choose({
+    title: f ? t('foodIncomplete') : t('foodNotFound'),
+    text: t('foodNotFoundText', { code }),
+    options: [{ label: t('cancel'), value: null }, { label: t('foodFillIn'), value: 'own', primary: true }],
+  });
+  if (c === 'own') openProductForm(f ? { ...f, src: f.src === 'off' ? 'off' : 'own' } : null, { code, then: 'amount' });
+};
+
+// ---------- Hoeveelheid (toevoegen of aanpassen) ----------
+let am = null;
+
+function amountTotals() {
+  const por = am.por >= 0 ? am.food.portions[am.por] : null;
+  const amt = am.amt || 0;
+  const g = por ? amt * por.g : amt;
+  return { g, n: F.scale(am.food.n, g) };
+}
+function totalsHTML() {
+  const { g, n } = amountTotals();
+  return `<div class="fd-tot-k"><b>${kcalTxt(n.kcal)}</b> kcal</div>
+    <div class="fd-tot-m"><span class="m-p">${t('nut_p')} <b>${gTxt(n.p)}</b> g</span><span class="m-c">${t('nut_c')} <b>${gTxt(n.c)}</b> g</span><span class="m-f">${t('nut_f')} <b>${gTxt(n.f)}</b> g</span></div>
+    ${am.por >= 0 ? `<div class="muted small center">= ${gTxt(g)} ${unitOf(am.food)}</div>` : ''}`;
+}
+function per100HTML(f) {
+  const rows = [['kcal', 'kcal'], ['p', 'g'], ['c', 'g'], ['sug', 'g', true], ['f', 'g'], ['sat', 'g', true], ['fib', 'g'], ['salt', 'g']];
+  return `<details class="fd-per"><summary>${t('foodPer100', { u: unitOf(f) })}</summary><table>${rows.map(([k, u, sub]) => `<tr class="${sub ? 'sub' : ''}"><td>${t('nut_' + k)}</td><td>${f.n[k] == null ? '–' : `${fmtNum(f.n[k])} ${u}`}</td></tr>`).join('')}</table></details>`;
+}
+function amountHTML() {
+  const f = am.food;
+  const por = f.portions || [];
+  const porLabel = (p) => (hasWeight(p.name) ? p.name : `${p.name} (${gTxt(p.g)} ${unitOf(f)})`);
+  const unitChips = [[-1, unitOf(f)], ...por.map((p, i) => [i, porLabel(p)])];
+  return `<div class="fd-am-head"><div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f.src), f.code].filter(Boolean).join(' · '))}</div></div>
+      <button class="icon-btn fd-star ${f.fav ? 'on' : ''}" data-a="foodFav" aria-label="${t('foodFavs')}">${icon('star')}</button></div>
+    <div class="fd-am-row"><input class="in fd-am-in" id="fd-amt" data-in="foodAmt" inputmode="decimal" value="${fmtNum(am.amt)}" autocomplete="off">
+      <div class="chips-scroll fd-units">${unitChips.map(([i, l]) => `<button class="fchip ${am.por === i ? 'on' : ''}" data-a="foodUnit" data-i="${i}">${esc(l)}</button>`).join('')}<button class="fchip ghost" data-a="foodAddPortion">+ ${t('foodPortion')}</button></div></div>
+    <div class="fd-tot" id="fd-tot">${totalsHTML()}</div>
+    <div class="seg small">${F.MEALS.map((m) => `<button class="${am.meal === m ? 'on' : ''}" data-a="foodAmMeal" data-m="${m}">${mealLabel(m)}</button>`).join('')}</div>
+    ${per100HTML(f)}
+    ${f.src === 'nevo' ? `<p class="fd-attr">${t('foodAttrNevo')}</p>` : ''}
+    <div class="fd-am-btns">
+      <button class="btn primary btn-block" data-a="foodAmSave">${am.entry ? t('save') : t('foodAdd')}</button>
+      ${am.entry ? `<button class="btn ghost danger btn-block" data-a="foodAmDel">${t('delete')}</button>` : ''}
+      ${f.src !== 'quick' ? `<button class="link small" data-a="foodEditProduct">${t(f.src === 'nevo' ? 'foodEditPortions' : 'foodEditProduct')}</button>` : ''}
+    </div>`;
+}
+
+function openAmount(food, { key, meal, entry }) {
+  const por = food.portions || [];
+  let p = -1;
+  let amt = 100;
+  if (entry) {
+    p = entry.por ? por.findIndex((x) => x.name === entry.por.name) : -1;
+    if (entry.por && p < 0) { food = { ...food, portions: [...por, entry.por] }; p = food.portions.length - 1; }
+    amt = entry.amt;
+  } else if (food.last) {
+    p = food.last.por ? por.findIndex((x) => x.name === food.last.por) : -1;
+    amt = food.last.amt;
+    if (food.last.por && p < 0) amt = 100;
+  } else if (por.length) { p = 0; amt = 1; }
+  am = { food, key, meal, entry: entry || null, amt, por: p };
+  openSheet(amountHTML(), { cls: 'fd-am' });
+}
+
+IN.foodAmt = (el) => {
+  am.amt = parseNum(el.value) || 0;
+  const tot = document.getElementById('fd-tot');
+  if (tot) tot.innerHTML = totalsHTML();
+};
+A.foodUnit = (el) => {
+  const i = +el.dataset.i;
+  if (i === am.por) return;
+  // Omrekenen zodat de hoeveelheid ongeveer gelijk blijft
+  const { g } = amountTotals();
+  am.por = i;
+  am.amt = i >= 0 ? Math.max(1, Math.round((g / am.food.portions[i].g) * 2) / 2 || 1) : Math.round(g) || 100;
+  updateSheet(amountHTML());
+};
+A.foodAmMeal = (el) => { am.meal = el.dataset.m; updateSheet(amountHTML()); };
+A.foodFav = () => {
+  am.food.fav = !am.food.fav;
+  if (F.foodById(am.food.id)) F.upsertFood(am.food);
+  updateSheet(amountHTML());
+};
+A.foodAddPortion = async () => {
+  const name = await promptText({ title: t('foodPortionName'), placeholder: t('foodPortionNamePh') });
+  if (!name) return;
+  const g = parseNum(await promptText({ title: t('foodPortionG', { u: unitOf(am.food) }), inputmode: 'decimal', placeholder: '30' }));
+  if (!g || g <= 0) return;
+  am.food = { ...am.food, portions: [...(am.food.portions || []), { name, g }] };
+  am.por = am.food.portions.length - 1;
+  am.amt = 1;
+  if (F.foodById(am.food.id)) F.upsertFood(am.food);
+  updateSheet(amountHTML());
+};
+A.foodAmSave = () => {
+  if (!am.amt || am.amt <= 0) { const i = document.getElementById('fd-amt'); if (i) i.focus(); return; }
+  const por = am.por >= 0 ? am.food.portions[am.por] : null;
+  const day = F.getDay(am.key);
+  const e = F.makeEntry(am.food, { amt: am.amt, por, meal: am.meal });
+  if (am.entry) {
+    const i = day.items.findIndex((x) => x.id === am.entry.id);
+    e.id = am.entry.id;
+    e.t = am.entry.t;
+    if (i >= 0) day.items[i] = e; else day.items.push(e);
+  } else day.items.push(e);
+  F.saveDay(day);
+  F.markUsed(am.food, am.amt, por);
+  const editing = !!am.entry;
+  closeSheet();
+  if (editing || route.name !== 'foodadd') { render(); if (!editing) toast(t('foodAdded', { name: F.foodName(am.food) }), 'check'); }
+  else added(t('foodAdded', { name: F.foodName(am.food) }));
+};
+A.foodAmDel = () => {
+  const key = am.key;
+  const day = F.getDay(key);
+  const old = day.items.find((x) => x.id === am.entry.id);
+  day.items = day.items.filter((x) => x.id !== am.entry.id);
+  F.saveDay(day);
+  closeSheet();
+  render();
+  if (old) {
+    toast(t('foodDeleted'), 'trash', { label: t('undo'), fn: () => { const d = F.getDay(key); d.items.push(old); d.items.sort((a, b) => a.t - b.t); F.saveDay(d); render(); } });
+  }
+};
+A.foodEditEntry = (el) => {
+  const key = el.dataset.k;
+  const e = F.getDay(key).items.find((x) => x.id === el.dataset.id);
+  if (!e) return;
+  if (e.src === 'quick' || !e.food) { openQuick(key, e.meal, e); return; }
+  // Product van de regel; bestaat het niet meer, dan uit de momentopname
+  const g100 = e.g ? 100 / e.g : 0;
+  const food = F.foodById(e.food) || {
+    id: e.food, src: e.src, name: e.name, nameEn: e.nameEn, brand: e.brand, unit: e.unit,
+    n: Object.fromEntries(F.NUTR.map((k) => [k, e.n[k] == null ? null : Math.round(e.n[k] * g100 * 10) / 10])),
+    portions: e.por ? [e.por] : [],
+  };
+  openAmount(food, { key, meal: e.meal, entry: e });
+};
+A.foodEditProduct = () => {
+  const f = am.food;
+  const ctx = { key: am.key, meal: am.meal, entry: am.entry };
+  closeSheet();
+  setTimeout(() => openProductForm(f, { then: 'amount', ...ctx }), 220);
+};
+
+// ---------- Snel toevoegen (alleen kcal) ----------
+let qa = null;
+function openQuick(key, meal, entry) {
+  qa = { key, meal, entry: entry || null };
+  const n = entry ? entry.n : {};
+  const v = (x) => (x == null ? '' : fmtNum(x));
+  openSheet(`<h3 class="sheet-title">${t('foodQuick')}</h3>
+    <label class="field"><span>${t('foodQuickName')}</span><input id="qa-name" value="${esc(entry ? entry.name : '')}" placeholder="${t('foodQuickNamePh')}" autocomplete="off"></label>
+    <div class="field-row"><label class="field"><span>kcal</span><input id="qa-kcal" inputmode="decimal" value="${v(n.kcal)}"></label>
+      <label class="field"><span>${t('nut_p')} (g)</span><input id="qa-p" inputmode="decimal" value="${v(n.p)}"></label></div>
+    <div class="field-row"><label class="field"><span>${t('nut_c')} (g)</span><input id="qa-c" inputmode="decimal" value="${v(n.c)}"></label>
+      <label class="field"><span>${t('nut_f')} (g)</span><input id="qa-f" inputmode="decimal" value="${v(n.f)}"></label></div>
+    <div class="seg small">${F.MEALS.map((m) => `<button class="${qa.meal === m ? 'on' : ''}" data-a="foodQaMeal" data-m="${m}">${mealLabel(m)}</button>`).join('')}</div>
+    <button class="btn primary btn-block" data-a="foodQaSave">${entry ? t('save') : t('foodAdd')}</button>
+    ${entry ? `<button class="btn ghost danger btn-block" data-a="foodQaDel">${t('delete')}</button>` : ''}`, { cls: 'fd-am' });
+  setTimeout(() => { const i = document.getElementById('qa-kcal'); if (i && !entry) i.focus(); }, 250);
+}
+A.foodQuickAdd = () => openQuick(add.key || F.todayKey(), add.m || F.mealNow());
+A.foodQaMeal = (el) => {
+  qa.meal = el.dataset.m;
+  sheetEl().querySelectorAll('[data-a="foodQaMeal"]').forEach((b) => b.classList.toggle('on', b.dataset.m === qa.meal));
+};
+A.foodQaSave = () => {
+  const val = (id) => parseNum(document.getElementById(id).value);
+  const kcal = val('qa-kcal');
+  if (kcal == null || kcal < 0) { document.getElementById('qa-kcal').focus(); return; }
+  const e = F.quickEntry({ name: document.getElementById('qa-name').value.trim(), kcal, p: val('qa-p'), c: val('qa-c'), f: val('qa-f'), meal: qa.meal });
+  const day = F.getDay(qa.key);
+  if (qa.entry) {
+    e.id = qa.entry.id;
+    e.t = qa.entry.t;
+    day.items = day.items.map((x) => (x.id === e.id ? e : x));
+  } else day.items.push(e);
+  F.saveDay(day);
+  const editing = !!qa.entry;
+  closeSheet();
+  if (route.name === 'foodadd' && !editing) added(t('foodAdded', { name: e.name || t('foodQuick') }));
+  else render();
+};
+A.foodQaDel = () => {
+  const day = F.getDay(qa.key);
+  day.items = day.items.filter((x) => x.id !== qa.entry.id);
+  F.saveDay(day);
+  closeSheet();
+  render();
+};
+
+// ---------- Eigen product (of product aanvullen/corrigeren) ----------
+let pf = null;
+const PF_NUT = [['kcal', 'kcal'], ['p', 'g'], ['c', 'g'], ['sug', 'g'], ['f', 'g'], ['sat', 'g'], ['fib', 'g'], ['salt', 'g']];
+
+function openProductForm(food, ctx) {
+  const f = food ? clone(food) : { id: uid(), src: 'own', name: add.q.trim() || '', brand: '', code: ctx.code || '', unit: 'g', n: {}, portions: [] };
+  if (ctx.code && !f.code) f.code = ctx.code;
+  if (!f.portions) f.portions = [];
+  pf = { f, ctx, isNew: !food || !F.foodById(food.id) };
+  const nevo = f.src === 'nevo';
+  const v = (x) => (x == null ? '' : fmtNum(x));
+  const por = f.portions[0] || { name: '', g: null };
+  openSheet(`<h3 class="sheet-title">${nevo ? t('foodEditPortions') : pf.isNew && f.src === 'own' ? t('foodNewOwn') : t('foodEditProduct')}</h3>
+    ${nevo ? `<p class="muted small">${t('foodNevoLocked')}</p>` : `
+    <label class="field"><span>${t('foodName')}</span><input id="pf-name" value="${esc(f.name)}" placeholder="${t('foodNamePh')}" autocomplete="off"></label>
+    <div class="field-row"><label class="field"><span>${t('foodBrand')}</span><input id="pf-brand" value="${esc(f.brand || '')}" autocomplete="off"></label>
+      <label class="field"><span>${t('foodBarcode')}</span><input id="pf-code" inputmode="numeric" value="${esc(f.code || '')}" autocomplete="off"></label></div>
+    <div class="seg small"><button class="${f.unit !== 'ml' ? 'on' : ''}" data-a="pfUnit" data-u="g">${t('foodPer100g')}</button><button class="${f.unit === 'ml' ? 'on' : ''}" data-a="pfUnit" data-u="ml">${t('foodPer100ml')}</button></div>
+    <div class="pf-grid">${PF_NUT.map(([k, u]) => `<label class="field"><span>${t('nut_' + k)}${u === 'g' ? ' (g)' : ''}</span><input id="pf-${k}" inputmode="decimal" value="${v(f.n[k])}"></label>`).join('')}</div>
+    <p class="muted small">${t('foodLabelHint')}</p>`}
+    <div class="field-row"><label class="field"><span>${t('foodPortion')}</span><input id="pf-por" value="${esc(por.name)}" placeholder="${t('foodPortionNamePh')}" autocomplete="off"></label>
+      <label class="field"><span>${t('foodPortionG', { u: f.unit === 'ml' ? 'ml' : 'g' })}</span><input id="pf-porg" inputmode="decimal" value="${v(por.g)}"></label></div>
+    <button class="btn primary btn-block" data-a="pfSave">${t('save')}</button>
+    ${!pf.isNew && f.src === 'own' ? `<button class="btn ghost danger btn-block" data-a="pfDel">${t('foodDeleteProduct')}</button>` : ''}`, { cls: 'fd-am' });
+}
+A.pfUnit = (el) => {
+  pf.f.unit = el.dataset.u;
+  sheetEl().querySelectorAll('[data-a="pfUnit"]').forEach((b) => b.classList.toggle('on', b.dataset.u === pf.f.unit));
+};
+A.pfSave = () => {
+  const f = pf.f;
+  const get = (id) => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
+  if (f.src !== 'nevo') {
+    const name = get('pf-name');
+    if (!name) { document.getElementById('pf-name').focus(); return; }
+    const n = {};
+    PF_NUT.forEach(([k]) => { n[k] = parseNum(get('pf-' + k)); });
+    if (n.kcal == null) { document.getElementById('pf-kcal').focus(); toast(t('foodNeedKcal'), 'warn'); return; }
+    f.name = name;
+    if (f.nameEn && f.src !== 'own') delete f.nameEn;
+    f.brand = get('pf-brand');
+    f.code = get('pf-code').replace(/\D/g, '');
+    f.n = n;
+    if (f.src === 'off') f.edited = true;
+  }
+  const pn = get('pf-por');
+  const pg = parseNum(get('pf-porg'));
+  const rest = f.portions.slice(1);
+  f.portions = pn && pg > 0 ? [{ name: pn, g: pg }, ...rest] : rest;
+  F.upsertFood(f);
+  const ctx = pf.ctx;
+  closeSheet();
+  if (ctx.then === 'amount') setTimeout(() => openAmount(f, { key: ctx.key || add.key || F.todayKey(), meal: ctx.meal || add.m || F.mealNow(), entry: ctx.entry }), 220);
+  else { toast(t('saved'), 'check'); if (route.name === 'foodadd') refreshList(); }
+};
+A.pfDel = async () => {
+  const ok = await confirmDialog({ title: t('foodDeleteProductQ'), text: pf.f.name, ok: t('delete'), danger: true });
+  if (!ok) return;
+  F.deleteFood(pf.f.id);
+  closeSheet();
+  if (route.name === 'foodadd') refreshList(); else render();
+};
+A.foodOwnNew = () => openProductForm(null, { then: 'amount', key: add.key, meal: add.m });
+
+// ---------- Doelen ----------
+function goalsHTML(g) {
+  const macroK = g.p * 4 + g.c * 4 + g.f * 9;
+  return `<h3 class="sheet-title">${t('foodGoals')}</h3>
+    <div class="field-row"><label class="field"><span>${t('foodGoalKcal')}</span><input id="gl-kcal" inputmode="numeric" value="${g.kcal}"></label>
+      <label class="field"><span>${t('foodGoalTrain')}</span><input id="gl-train" inputmode="numeric" value="${g.train || ''}" placeholder="0"></label></div>
+    <div class="field-row three"><label class="field"><span>${t('nut_p')} (g)</span><input id="gl-p" inputmode="numeric" value="${g.p}" data-in="glMacro"></label>
+      <label class="field"><span>${t('nut_c')} (g)</span><input id="gl-c" inputmode="numeric" value="${g.c}" data-in="glMacro"></label>
+      <label class="field"><span>${t('nut_f')} (g)</span><input id="gl-f" inputmode="numeric" value="${g.f}" data-in="glMacro"></label></div>
+    <p class="muted small" id="gl-sum">${t('foodMacroSum', { kcal: fmtBig(macroK) })}</p>
+    <p class="muted small">${t('foodGoalTrainHint')}</p>
+    <button class="btn secondary btn-block" data-a="foodCalc">${icon('sliders', 'sm')} ${t('foodCalc')}</button>
+    <button class="btn primary btn-block" data-a="glSave">${t('save')}</button>`;
+}
+function openGoals(over) { openSheet(goalsHTML({ ...F.goals(), ...(over || {}) }), { cls: 'fd-am' }); }
+A.foodGoals = () => openGoals();
+IN.glMacro = () => {
+  const v = (id) => parseNum(document.getElementById(id).value) || 0;
+  document.getElementById('gl-sum').textContent = t('foodMacroSum', { kcal: fmtBig(v('gl-p') * 4 + v('gl-c') * 4 + v('gl-f') * 9) });
+};
+A.glSave = () => {
+  const v = (id) => Math.max(0, Math.round(parseNum(document.getElementById(id).value) || 0));
+  const g = { kcal: v('gl-kcal') || F.DEFAULT_GOALS.kcal, p: v('gl-p'), c: v('gl-c'), f: v('gl-f'), train: v('gl-train') };
+  F.setGoals(g);
+  closeSheet();
+  render();
+  toast(t('saved'), 'check');
+};
+
+// Rekenhulp (Mifflin-St Jeor)
+const ACTS = [[1.2, 'foodAct1'], [1.375, 'foodAct2'], [1.55, 'foodAct3'], [1.725, 'foodAct4']];
+const AIMS = [[-500, 'foodAimCut'], [0, 'foodAimKeep'], [300, 'foodAimBulk']];
+let calc = null;
+function calcHTML() {
+  const c = calc;
+  const r = c.res;
+  return `<h3 class="sheet-title">${t('foodCalc')}</h3>
+    <div class="seg small">${[['m', t('foodMale')], ['f', t('foodFemale')]].map(([k, l]) => `<button class="${c.sex === k ? 'on' : ''}" data-a="calcSet" data-k="sex" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="field-row three"><label class="field"><span>${t('foodAge')}</span><input id="cl-age" inputmode="numeric" value="${c.age || ''}"></label>
+      <label class="field"><span>${t('foodHeight')}</span><input id="cl-cm" inputmode="numeric" value="${c.cm || ''}"></label>
+      <label class="field"><span>${t('foodWeight')}</span><input id="cl-kg" inputmode="decimal" value="${c.kg ? fmtNum(c.kg) : ''}"></label></div>
+    <p class="field-l">${t('foodActivity')}</p>
+    <div class="fd-opts">${ACTS.map(([v, k]) => `<button class="fd-opt ${c.act === v ? 'on' : ''}" data-a="calcSet" data-k="act" data-v="${v}">${t(k)}</button>`).join('')}</div>
+    <p class="field-l">${t('foodAim')}</p>
+    <div class="seg small">${AIMS.map(([v, k]) => `<button class="${c.aim === v ? 'on' : ''}" data-a="calcSet" data-k="aim" data-v="${v}">${t(k)}</button>`).join('')}</div>
+    ${r ? `<div class="fd-calc-res"><div><b>${fmtBig(r.kcal)}</b> kcal</div><div class="muted small">${t('nut_p')} ${r.p} g · ${t('nut_c')} ${r.c} g · ${t('nut_f')} ${r.f} g</div><div class="muted small">${t('foodCalcExplain', { bmr: fmtBig(r.bmr), tdee: fmtBig(r.tdee) })}</div></div>` : ''}
+    <button class="btn ${r ? 'secondary' : 'primary'} btn-block" data-a="calcRun">${t('foodCalcRun')}</button>
+    ${r ? `<button class="btn primary btn-block" data-a="calcUse">${t('foodCalcUse')}</button>` : ''}
+    <p class="muted small">${t('foodCalcNote')}</p>`;
+}
+function readCalc() {
+  const v = (id) => { const e = document.getElementById(id); return e ? parseNum(e.value) : null; };
+  calc.age = v('cl-age');
+  calc.cm = v('cl-cm');
+  calc.kg = v('cl-kg');
+}
+A.foodCalc = () => {
+  const lastBw = [...S.bodyweight].sort((a, b) => b.t - a.t)[0];
+  const p = F.calcProfile() || {};
+  calc = { sex: p.sex || 'm', age: p.age || null, cm: p.cm || null, kg: lastBw ? lastBw.kg : p.kg || null, act: p.act || 1.55, aim: p.aim != null ? p.aim : 0, res: null };
+  closeSheet();
+  setTimeout(() => openSheet(calcHTML(), { cls: 'fd-am' }), 220);
+};
+A.calcSet = (el) => {
+  readCalc();
+  const k = el.dataset.k;
+  calc[k] = k === 'sex' ? el.dataset.v : +el.dataset.v;
+  calc.res = null;
+  updateSheet(calcHTML());
+};
+A.calcRun = () => {
+  readCalc();
+  if (!calc.age || !calc.cm || !calc.kg) { toast(t('foodCalcMissing'), 'warn'); return; }
+  calc.res = F.calcGoals(calc);
+  F.setCalcProfile({ sex: calc.sex, age: calc.age, cm: calc.cm, kg: calc.kg, act: calc.act, aim: calc.aim });
+  updateSheet(calcHTML());
+};
+A.calcUse = () => {
+  const r = calc.res;
+  closeSheet();
+  setTimeout(() => openGoals({ kcal: r.kcal, p: r.p, c: r.c, f: r.f }), 220);
+};

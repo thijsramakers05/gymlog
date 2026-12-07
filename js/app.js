@@ -13,6 +13,7 @@ import './views/template.js';
 import { tick } from './views/workout.js';
 import './views/history.js';
 import './views/exercises.js';
+import './views/food.js';
 import './views/profile.js';
 import './views/import.js';
 

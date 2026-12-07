@@ -74,12 +74,12 @@ export function lineChart({ series, height = 180, xFmt, yFmt = fmtTick, emptyTex
   return `${legend}<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img">${svg}</svg><div class="chart-tip" hidden></div></div>`;
 }
 
-// bars: [{ label, value, tip }]
-export function columnChart({ bars, height = 170, color = 'var(--accent)', yFmt = fmtTick }) {
+// bars: [{ label, value, tip }]; goal (optioneel): stippellijn op die hoogte
+export function columnChart({ bars, height = 170, color = 'var(--accent)', yFmt = fmtTick, goal = 0, allLabels = false }) {
   if (!bars.length || bars.every((b) => !b.value)) return `<div class="chart-empty">${esc(t('noData'))}</div>`;
   const H = height;
   const pl = 40; const pr = 8; const pt = 18; const pb = 24;
-  const ticks = niceTicks(0, Math.max(...bars.map((b) => b.value)), 4, bars.every((b) => Number.isInteger(b.value)));
+  const ticks = niceTicks(0, Math.max(goal || 0, ...bars.map((b) => b.value)), 4, bars.every((b) => Number.isInteger(b.value)));
   const ymax = ticks[ticks.length - 1];
   const band = (W - pl - pr) / bars.length;
   const bw = Math.min(24, band * 0.62);
@@ -101,9 +101,10 @@ export function columnChart({ bars, height = 170, color = 'var(--accent)', yFmt 
       const r = Math.min(4, h, bw / 2);
       svg += `<path d="M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${base}Z" fill="${color}"/>`;
     }
-    if (i % 2 === (bars.length - 1) % 2) svg += `<text class="tick" x="${cx}" y="${H - 7}" text-anchor="middle">${esc(b.label)}</text>`;
+    if (allLabels || i % 2 === (bars.length - 1) % 2) svg += `<text class="tick" x="${cx}" y="${H - 7}" text-anchor="middle">${esc(b.label)}</text>`;
     hits.push({ x: cx, y: Math.min(y, base - 2), tip: b.tip, color });
   });
+  if (goal > 0) svg += `<line class="goal" x1="${pl}" x2="${W - pr}" y1="${sy(goal)}" y2="${sy(goal)}"/>`;
   const last = bars[bars.length - 1];
   if (last.value > 0) svg += `<text class="cap" x="${pl + band * (bars.length - 1) + band / 2}" y="${sy(last.value) - 5}" text-anchor="middle">${esc(yFmt(last.value))}</text>`;
   svg += `<line class="xhair" x1="0" x2="0" y1="${pt}" y2="${base}" visibility="hidden"/>`;

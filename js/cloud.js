@@ -216,8 +216,8 @@ function hashOf(v) {
   return (h >>> 0).toString(36) + '.' + s.length.toString(36);
 }
 
-const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session'];
-const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId'];
+const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal'];
+const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId', 'food'];
 
 function prefsData() {
   const p = { deletedLib: S.deletedLib || [] };
@@ -236,6 +236,9 @@ function collect() {
     bodyweight: byId(S.bodyweight),
     photo: new Map(Object.entries(S.photoRevs || {}).map(([k, rev]) => [k, { rev }])),
     session: byId(S.sessions),
+    food: byId(S.foods),
+    foodday: new Map(Object.entries(S.foodDays)),
+    meal: byId(S.meals),
   };
 }
 
@@ -247,6 +250,9 @@ function getLocal(kind, id) {
     case 'template': return find(S.templates);
     case 'bodyweight': return find(S.bodyweight);
     case 'session': return find(S.sessions);
+    case 'food': return find(S.foods);
+    case 'meal': return find(S.meals);
+    case 'foodday': return S.foodDays[id];
     case 'meta': return S.meta[id];
     case 'prefs': return id === 'main' ? prefsData() : undefined;
     case 'photo': return S.photoRevs && S.photoRevs[id] ? { rev: S.photoRevs[id] } : undefined;
@@ -277,6 +283,9 @@ async function setLocal(kind, id, data, touched) {
     case 'template': upsert(S.templates); touched.add('templates'); break;
     case 'bodyweight': upsert(S.bodyweight); touched.add('bodyweight'); break;
     case 'meta': if (data === undefined) delete S.meta[id]; else S.meta[id] = data; touched.add('meta'); break;
+    case 'food': upsert(S.foods); touched.add('foods'); break;
+    case 'meal': upsert(S.meals); touched.add('meals'); break;
+    case 'foodday': if (data === undefined) delete S.foodDays[id]; else S.foodDays[id] = data; touched.add('foodDays'); break;
     case 'prefs':
       if (data) {
         PREF_KEYS.forEach((k) => { if (k in data) S.settings[k] = data[k]; });
@@ -385,6 +394,7 @@ const saveSt = () => setKv('sync', st);
 
 function isPristine() {
   return !S.sessions.length && !S.templates.length && !S.bodyweight.length && !Object.keys(S.meta).length
+    && !S.foods.length && !Object.keys(S.foodDays).length && !S.meals.length
     && !photoKeys.size && !S.exercises.some((e) => e.custom);
 }
 
@@ -394,10 +404,13 @@ async function clearLocal() {
   S.bodyweight = [];
   S.meta = {};
   S.deletedLib = [];
+  S.foods = [];
+  S.foodDays = {};
+  S.meals = [];
   S.exercises = S.exercises.filter((e) => e.lib);
   await clearSessions();
   for (const k of [...photoKeys]) { await deletePhoto(k); forgetPhoto(k); }
-  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises');
+  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises', 'foods', 'foodDays', 'meals');
   invalidateEx();
 }
 

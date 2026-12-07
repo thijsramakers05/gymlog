@@ -28,7 +28,7 @@ registerView('home', () => {
   const gid = gym ? gym.id : null;
   const tpls = S.templates.filter((x) => !x.gymId || x.gymId === gid);
   const other = S.templates.length - tpls.length;
-  return `<header class="big-head"><h1>${t('tabTraining')}</h1></header>
+  return `<header class="big-head"><h1>${t('tabTraining')}</h1><button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
     <button class="gym-chip" data-a="homeGym">${icon('pin')}<span>${esc(gym ? gym.name : t('chooseGym'))}</span>${icon('chevD', 'sm')}</button>
     <button class="btn btn-block secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmpty')}</span></button>
     <div class="section-head"><h2>${t('workouts')}</h2>

@@ -52,12 +52,12 @@ function listHTML() {
 registerView('exercises', () => {
   const last = lastByExercise();
   const sc = scope || (S.exercises.some((e) => e.custom || last.has(e.id)) ? 'mine' : 'all');
-  return `<header class="big-head"><h1>${t('tabExercises')}</h1><button class="icon-btn accent" data-a="exNew" aria-label="${t('newExercise')}">${icon('plus')}</button></header>
+  return `${navBar({ title: t('tabExercises'), right: `<button class="icon-btn accent" data-a="exNew" aria-label="${t('newExercise')}">${icon('plus')}</button>` })}
     <div class="search"><span>${icon('search')}</span><input data-in="exSearch" value="${esc(q)}" placeholder="${t('searchEx')}" autocomplete="off" autocorrect="off" spellcheck="false"></div>
     <div class="seg"><button class="${sc === 'mine' ? 'on' : ''}" data-a="exScope" data-s="mine">${t('myExercises')}</button><button class="${sc === 'all' ? 'on' : ''}" data-a="exScope" data-s="all">${t('allExercises')}</button></div>
     <div class="chips-scroll">${['all', ...MUSCLES].map((m) => `<button class="fchip ${(m === 'all' && !muscle) || m === muscle ? 'on' : ''}" data-a="exMuscle" data-m="${m}">${m === 'all' ? t('all') : muscleLabel(m)}</button>`).join('')}</div>
     <div class="list-card" id="ex-list">${listHTML()}</div>`;
-}, { tab: 'exercises' });
+}, { tab: 'home' });
 
 IN.exSearch = (el) => { q = el.value; const l = document.getElementById('ex-list'); if (l) l.innerHTML = listHTML(); };
 A.exScope = (el) => { scope = el.dataset.s; render(); };
@@ -189,7 +189,7 @@ registerView('ex', (id) => {
     ${stationFilter(id)}
     <div class="seg">${tabs.map(([k, l]) => `<button class="${d.tab === k ? 'on' : ''}" data-a="exdTab" data-t="${k}">${l}</button>`).join('')}</div>
     ${body}`;
-}, { tab: 'exercises' });
+}, { tab: 'home' });
 
 A.exdGym = (el) => { d.gym = el.dataset.g; d.st = null; render(); };
 A.exdEq = (el) => { d.eq = el.dataset.eq || null; d.st = null; render(); };

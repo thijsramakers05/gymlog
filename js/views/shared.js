@@ -8,8 +8,9 @@ import { exThumb } from '../visual.js';
 import { MUSCLES, EQUIP } from '../library.js';
 import { openSheet, closeSheet, sheetEl, actionSheet, promptText, toast } from '../ui.js';
 
-export function navBar({ title, right = '', back = true }) {
-  return `<div class="nav"><div class="nav-l">${back ? `<button class="nav-back" data-a="back">${icon('chevL')}<span>${t('back')}</span></button>` : ''}</div><div class="nav-title">${esc(title)}</div><div class="nav-r">${right}</div></div>`;
+// backTo: waarheen "Terug" gaat als er geen vorige pagina is (bijv. na herladen)
+export function navBar({ title, right = '', back = true, backTo = '' }) {
+  return `<div class="nav"><div class="nav-l">${back ? `<button class="nav-back" data-a="back"${backTo ? ` data-to="${esc(backTo)}"` : ''}>${icon('chevL')}<span>${t('back')}</span></button>` : ''}</div><div class="nav-title">${esc(title)}</div><div class="nav-r">${right}</div></div>`;
 }
 
 export const notFound = () => `${navBar({ title: '' })}<p class="muted center pad">${t('notFound')}</p>`;
