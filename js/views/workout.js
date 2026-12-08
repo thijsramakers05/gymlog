@@ -135,7 +135,7 @@ function rowHTML(it, s, i, p, showPlus) {
 function cardHTML(it, ss) {
   const w = W();
   const eq = eqIt(it);
-  const meta = getMeta(it.exerciseId, w.gymId, eq);
+  const meta = getMeta(it.exerciseId, w.gymId, eq, stIt(it));
   const note = exNote(it.exerciseId, w.gymId, eq);
   const all = !!(w.prevAll && w.prevAll[it.id]);
   const cable = itemCable(it);
@@ -281,7 +281,7 @@ function showStepper(itemId, i) {
   const w = W();
   if (!row || !w) return;
   const it = w.items.find((x) => x.id === itemId);
-  const step = stepFor(it.exerciseId, w.gymId);
+  const step = stepFor(it.exerciseId, w.gymId, eqIt(it), stIt(it));
   const div = document.createElement('div');
   div.className = 'stepper';
   div.dataset.key = key;
@@ -307,7 +307,7 @@ function applyStep(itemId, i, field, d) {
   if (!s || !row) return;
   if (field === 'kg') {
     const inp = row.querySelector('[data-in="woKg"]');
-    const step = stepFor(it.exerciseId, w.gymId);
+    const step = stepFor(it.exerciseId, w.gymId, eqIt(it), stIt(it));
     const base = s.kg != null ? s.kg : parseNum(inp.placeholder) || 0;
     s.kg = Math.max(0, Math.round((base + d * step) * 1000) / 1000);
     inp.value = fmtNum(s.kg);
@@ -329,7 +329,7 @@ function prCheck(it, set) {
   const w = W();
   const r = records(it.exerciseId, w.gymId, w.id, stIt(it), eqIt(it));
   if (!r.maxKg) return null;
-  const kg = effKg(set, it.exerciseId, w.gymId, eqIt(it)) || 0;
+  const kg = effKg(set, it.exerciseId, w.gymId, eqIt(it), stIt(it)) || 0;
   const e = e1rm(kg, set.reps);
   let bestKg = r.maxKg.kg;
   let bestE = r.maxE1rm ? r.maxE1rm.v : 0;
@@ -339,7 +339,7 @@ function prCheck(it, set) {
     if (!sameKind(x, it)) continue;
     for (const s of x.sets) {
       if (s === set || !s.done || !isWork(s) || !s.reps) continue;
-      const k = effKg(s, x.exerciseId, w.gymId, eqIt(x)) || 0;
+      const k = effKg(s, x.exerciseId, w.gymId, eqIt(x), stIt(x)) || 0;
       bestKg = Math.max(bestKg, k);
       bestE = Math.max(bestE, e1rm(k, s.reps));
       if (k >= kg - 1e-9) bestReps = Math.max(bestReps, s.reps);
@@ -397,7 +397,7 @@ A.toggleDone = (el) => {
     const name = exName(it.exerciseId);
     const volMsg = vol ? volText(name, vol.vol, vol.was) : '';
     if (pr) {
-      toast(prText(name, s, effKg(s, it.exerciseId, W().gymId, eqIt(it))), 'trophy');
+      toast(prText(name, s, effKg(s, it.exerciseId, W().gymId, eqIt(it), stIt(it))), 'trophy');
       if (vol) setTimeout(() => toast(volMsg, 'trophy'), 2600);
     } else if (vol) toast(volMsg, 'trophy');
   } else {
@@ -552,7 +552,10 @@ A.pickStation = async (el) => {
   const list = stationsOf(w.gymId);
   const opts = list.map((st) => {
     const p = lastFor(it.exerciseId, w.gymId, true, w.id, st.id, eqIt(it));
-    return { label: st.name, sub: p ? `${t('lastTime')}: ${fmtDate(p.session.start)} · ${p.item.sets.map((x) => fmtSet(x)).join(', ')}` : '', value: 'st:' + st.id, icon: 'cable', checked: it.station === st.id };
+    // Standen van dit station (bijv. "Hoogte 5") en wat je er de vorige keer deed
+    const fs = getMeta(it.exerciseId, w.gymId, eqIt(it), st.id).fields.filter((f) => f.value).map((f) => [f.label, f.value].filter(Boolean).join(' ')).join(', ');
+    const last = p ? `${t('lastTime')}: ${fmtDate(p.session.start)} · ${p.item.sets.map((x) => fmtSet(x)).join(', ')}` : '';
+    return { label: st.name, sub: [fs, last].filter(Boolean).join(' · '), value: 'st:' + st.id, icon: 'cable', checked: it.station === st.id };
   });
   opts.push({ label: t('stationNew'), value: 'new', icon: 'plus' });
   if (it.station) opts.push({ label: t('stationNone'), value: 'none', icon: 'x' });
@@ -618,7 +621,7 @@ A.addSet = (el) => {
 
 A.editMeta = (el) => {
   const it = itemOf(el);
-  openMetaEditor(it.exerciseId, W().gymId, () => refreshCard(it.id), eqIt(it));
+  openMetaEditor(it.exerciseId, W().gymId, () => refreshCard(it.id), eqIt(it), stIt(it));
 };
 
 // Vaste notitie bij deze oefening in deze gym (blijft staan voor de volgende keer)
@@ -674,7 +677,7 @@ A.exMenu = async (el) => {
   if (!v) return;
   if (v === 'swap') return swapExercise(it);
   if (v === 'equip') return chooseEquip(it);
-  if (v === 'meta') return openMetaEditor(it.exerciseId, w.gymId, () => refreshCard(it.id), eqIt(it));
+  if (v === 'meta') return openMetaEditor(it.exerciseId, w.gymId, () => refreshCard(it.id), eqIt(it), stIt(it));
   if (v === 'hist') return go('ex/' + it.exerciseId);
   if (v === 'note') return editExNote(it);
   if (v === 'rest') {
@@ -1011,7 +1014,7 @@ A.woFinish = async () => {
         // Kabelstation: id voor "vorige keer", naam als momentopname (ook leesbaar voor vrienden)
         ...(it.station && itemCable(it) ? { station: it.station, stationName: stationName(w.gymId, it.station) } : {}),
         ...(it.volPr ? { volPr: true, volWas: it.volWas } : {}),
-        meta: snapshotMeta(it.exerciseId, w.gymId, eq),
+        meta: snapshotMeta(it.exerciseId, w.gymId, eq, stIt(it)),
         sets: it.sets.filter((s) => s.done).map((s) => ({
           type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null,
           ...(s.pr && s.prWas != null ? { prWas: s.prWas } : {}),

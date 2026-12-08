@@ -58,7 +58,7 @@ function recordsCard(s) {
     const name = withEquip(exName(it.exerciseId), it);
     for (const x of it.sets) {
       if (!x.pr) continue;
-      rows.push({ name, p: prParts(x, effKg(x, it.exerciseId, s.gymId, it.equip)) });
+      rows.push({ name, p: prParts(x, effKg(x, it.exerciseId, s.gymId, it.equip, it.station)) });
     }
     if (it.volPr) rows.push({ name, p: volParts(itemVol(it, s.gymId), it.volWas) });
   }
@@ -73,7 +73,7 @@ function exercisesCard(s) {
     const work = it.sets.filter((x) => isWork(x) && x.reps);
     let best = null; let bestE = -1;
     for (const x of work) {
-      const e = e1rm(effKg(x, it.exerciseId, s.gymId, it.equip) || 0, x.reps);
+      const e = e1rm(effKg(x, it.exerciseId, s.gymId, it.equip, it.station) || 0, x.reps);
       if (e > bestE) { bestE = e; best = x; }
     }
     const vol = itemVol(it, s.gymId);

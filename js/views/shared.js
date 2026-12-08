@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, IN, render } from '../core.js';
 import { t, SUGGEST } from '../i18n.js';
 import { esc, icon, uid, fmtNum, parseNum, fmtRest, normName } from '../util.js';
-import { exById, exName, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT, defEquip, exNote } from '../logic.js';
+import { exById, exName, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT, defEquip, exNote, setExNote, metaSt, stationName } from '../logic.js';
 import { exThumb } from '../visual.js';
 import { MUSCLES, EQUIP } from '../library.js';
 import { openSheet, closeSheet, sheetEl, actionSheet, promptText, toast } from '../ui.js';
@@ -225,14 +225,18 @@ A.exfSave = () => {
   if (cb) cb(ex);
 };
 
-// ---------- Standen van het apparaat (per oefening per gym, en per materiaal) ----------
+// ---------- Standen van het apparaat (per oefening per gym, per materiaal en per kabelstation) ----------
+// Op een kabelstation horen de standen, het extra gewicht en de stap bij dat station; de notitie bij de oefening.
 let mf = null;
-export function openMetaEditor(exId, gymId, onDone, equip) {
-  const m = getMeta(exId, gymId, equip);
-  mf = { exId, gymId, equip, onDone, fields: m.fields.length ? m.fields.map((f) => ({ ...f })) : [] };
+export function openMetaEditor(exId, gymId, onDone, equip, station) {
+  station = metaSt(exId, equip, station);
+  const m = getMeta(exId, gymId, equip, station);
+  mf = { exId, gymId, equip, station, onDone, fields: m.fields.length ? m.fields.map((f) => ({ ...f })) : [] };
   const eqTxt = equip && equip !== defEquip(exId) ? ' · ' + equipLabel(equip) : '';
+  const stTxt = station ? ' · ' + t('stationN', { name: stationName(gymId, station) }) : '';
   openSheet(`<h3 class="sheet-title">${t('machineSettings')}</h3>
-    <p class="sheet-sub">${esc(exName(exId) + eqTxt)} · ${esc(gymName(gymId) || t('noGym'))}</p>
+    <p class="sheet-sub">${esc(exName(exId) + eqTxt)} · ${esc((gymName(gymId) || t('noGym')) + stTxt)}</p>
+    ${station ? `<p class="hint mf-st">${icon('cable', 'xs')} ${t('stationSettingsHint')}</p>` : ''}
     <div class="mf-fields"></div>
     <div class="chip-wrap mf-sug">${(SUGGEST[S.settings.lang] || SUGGEST.nl).map((s) => `<button class="fchip" data-a="mfAdd" data-l="${esc(s)}">+ ${esc(s)}</button>`).join('')}<button class="fchip" data-a="mfAdd" data-l="">+ ${t('otherField')}</button></div>
     <label class="field"><span>${t('machineNote')}</span><textarea id="mf-note" rows="2" placeholder="${t('machineNotePh')}">${esc(exNote(exId, gymId, equip || defEquip(exId)))}</textarea></label>
@@ -267,14 +271,17 @@ A.mfDel = (el) => { readMf(); mf.fields.splice(+el.dataset.i, 1); renderMf(); };
 A.mfSave = () => {
   readMf();
   const el = sheetEl();
+  const note = el.querySelector('#mf-note').value.trim();
   const m = {
     fields: mf.fields.filter((f) => f.label || f.value),
-    note: el.querySelector('#mf-note').value.trim(),
-    noteSet: true,
     plusKg: parseNum(el.querySelector('#mf-plus').value),
     step: parseNum(el.querySelector('#mf-step').value),
   };
-  setMeta(mf.exId, mf.gymId, m, mf.equip);
+  if (mf.station) {
+    // Standen naar het kabelstation, de notitie naar de oefening
+    setMeta(mf.exId, mf.gymId, m, mf.equip, mf.station);
+    if (note !== exNote(mf.exId, mf.gymId, mf.equip || defEquip(mf.exId))) setExNote(mf.exId, mf.gymId, mf.equip, note);
+  } else setMeta(mf.exId, mf.gymId, { ...m, note, noteSet: true }, mf.equip);
   const cb = mf.onDone;
   closeSheet();
   if (cb) cb(); else render();

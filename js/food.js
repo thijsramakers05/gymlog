@@ -32,6 +32,71 @@ export function mealNow() {
   return 's';
 }
 
+// ---------- Eetmomenten ----------
+// De vaste momenten (b/l/d/s) plus eigen momenten zoals "Brunch", op een plek naar keuze.
+// Staat in S.settings.food.moments als [{ id }, { id, name }, …] (volgorde = volgorde op het scherm)
+// en gaat mee met de voorkeuren naar je account. Zonder lijst: alleen de vaste vier.
+const MOMENT_ID = /^m[a-z0-9]{4,24}$/;
+export function moments() {
+  const raw = S.settings.food && Array.isArray(S.settings.food.moments) ? S.settings.food.moments : null;
+  if (!raw) return MEALS.map((id) => ({ id }));
+  const out = [];
+  const seen = new Set();
+  for (const m of raw) {
+    if (!m || typeof m.id !== 'string' || seen.has(m.id)) continue;
+    if (MEALS.includes(m.id)) out.push({ id: m.id });
+    else if (MOMENT_ID.test(m.id) && typeof m.name === 'string' && m.name.trim()) out.push({ id: m.id, name: m.name.trim().slice(0, 30) });
+    else continue;
+    seen.add(m.id);
+  }
+  // De vaste momenten raken nooit kwijt
+  MEALS.forEach((id) => { if (!seen.has(id)) out.push({ id }); });
+  return out;
+}
+export const mealIds = () => moments().map((m) => m.id);
+export const isCustomMeal = (id) => !MEALS.includes(id);
+export const momentName = (id) => { const m = moments().find((x) => x.id === id); return m && m.name ? m.name : null; };
+// Regels van een moment; regels van een moment dat niet meer bestaat vallen onder Tussendoor
+export function mealItems(items, m, ids = mealIds()) {
+  return items.filter((e) => e.meal === m || (m === 's' && !ids.includes(e.meal)));
+}
+function saveMoments(list) {
+  S.settings.food = { ...(S.settings.food || {}), moments: list.map((m) => (m.name ? { id: m.id, name: m.name } : { id: m.id })) };
+  persist('settings');
+}
+// afterId null = bovenaan
+export function addMoment(name, afterId) {
+  const list = moments();
+  const m = { id: 'm' + uid(), name: name.trim().slice(0, 30) };
+  list.splice(afterId ? list.findIndex((x) => x.id === afterId) + 1 : 0, 0, m);
+  saveMoments(list);
+  return m;
+}
+export function renameMoment(id, name) {
+  const list = moments();
+  const m = list.find((x) => x.id === id);
+  if (!m || !m.name) return;
+  m.name = name.trim().slice(0, 30);
+  saveMoments(list);
+}
+export function moveMoment(id, afterId) {
+  const list = moments();
+  const i = list.findIndex((x) => x.id === id);
+  if (i < 0 || id === afterId) return;
+  const [m] = list.splice(i, 1);
+  list.splice(afterId ? list.findIndex((x) => x.id === afterId) + 1 : 0, 0, m);
+  saveMoments(list);
+}
+export const momentCount = (id) => Object.values(S.foodDays).reduce((n, d) => n + d.items.filter((e) => e.meal === id).length, 0);
+// Eigen moment weg: wat erop gelogd stond gaat naar Tussendoor
+export function deleteMoment(id) {
+  if (!isCustomMeal(id)) return;
+  let moved = false;
+  Object.values(S.foodDays).forEach((d) => d.items.forEach((e) => { if (e.meal === id) { e.meal = 's'; moved = true; } }));
+  if (moved) persist('foodDays');
+  saveMoments(moments().filter((x) => x.id !== id));
+}
+
 // ---------- Rekenen ----------
 export function scale(n, grams) {
   const o = {};

@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.12.0';
+export const VERSION = '1.13.0';
 
 export const CHANGES = [
+  {
+    v: '1.13.0',
+    date: '2026-12-08',
+    items: [
+      ['Eten alvast vooruit loggen: blader naar morgen, of tik op de datum en kies een dag.', 'Log food ahead: go to tomorrow, or tap the date and pick a day.'],
+      ['Eigen eetmomenten, zoals Brunch tussen ontbijt en lunch. Ze komen elke dag terug.', 'Your own eating moments, like Brunch between breakfast and lunch. They come back every day.'],
+      ['Maaltijd klaarzetten: kopieer een eetmoment naar morgen via ⋯.', 'Prep a meal: copy an eating moment to tomorrow via ⋯.'],
+      ['Standen (hoogte enz.), extra gewicht en stap horen nu bij het kabelstation: wissel je van station, dan wisselen ze mee.', 'Settings (height etc.), extra weight and step now belong to the cable station: switch stations and they switch too.'],
+    ],
+  },
   {
     v: '1.12.0',
     date: '2026-12-07',

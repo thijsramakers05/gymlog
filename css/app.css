@@ -853,6 +853,19 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .fd-date-l { flex: 1; display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
 .fd-date-l b { font-size: 17px; }
 .fd-date-l small { font-size: 13px; color: var(--text-2); }
+/* 1.13.0: dag kiezen (ook vooruit) en eigen eetmomenten */
+.fd-date-l b { display: inline-flex; align-items: center; gap: 4px; }
+.fd-date-l b svg { color: var(--text-3); }
+.fd-head-r { display: flex; align-items: center; gap: 12px; }
+.fd-cal { margin: 4px 0 6px; }
+.fd-cal .cal-day.has { background: var(--accent-soft); color: var(--accent-text); }
+.fd-cal .cal-day.has.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.fd-cal .cal-day.sel { background: var(--accent); color: var(--accent-ink); font-weight: 700; outline: none; }
+.fd-pick .btn-block { margin-top: 10px; }
+.fd-moment-add { margin: -2px 0 12px; color: var(--accent-text); }
+.fd-meal-pick { margin-bottom: 10px; }
+.fd-meal-pick .fchip { background: var(--surface-2); box-shadow: none; flex: none; }
+.fd-meal-pick .fchip.on { background: var(--accent); color: var(--accent-ink); }
 .fd-sum-top { display: flex; align-items: center; gap: 16px; }
 .fd-ring { position: relative; width: 118px; height: 118px; flex: none; }
 .fd-ring svg { width: 100%; height: 100%; display: block; }

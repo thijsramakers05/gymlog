@@ -1,6 +1,6 @@
 import { S, openStore, persist } from './store.js';
 import { A, IN, CH, initRouter, setPreRoute, go, route } from './core.js';
-import { ensureLibrary } from './logic.js';
+import { ensureLibrary, migrateStationMeta } from './logic.js';
 import { uid } from './util.js';
 import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
@@ -77,6 +77,8 @@ async function init() {
   }
   if (!S.settings.gymId && S.gyms.length) S.settings.gymId = S.gyms[0].id;
   ensureLibrary();
+  // 1.13.0: bestaande standen van kabeloefeningen naar het laatst gebruikte kabelstation
+  try { await migrateStationMeta(); } catch (e) { console.error('migrateStationMeta', e); }
   await initCloud();
   document.documentElement.lang = S.settings.lang;
   injectSprite();

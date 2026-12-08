@@ -99,7 +99,7 @@ function sessionPoint(s, it, metric) {
   if (!work.length) return null;
   let best = null; let val = 0;
   for (const x of work) {
-    const kg = effKg(x, it.exerciseId, s.gymId, it.equip) || 0;
+    const kg = effKg(x, it.exerciseId, s.gymId, it.equip, it.station) || 0;
     const v = metric === 'e1rm' ? e1rm(kg, x.reps) : metric === 'kg' ? kg : kg * x.reps;
     if (metric === 'vol') val += v;
     else if (v > val) { val = v; best = x; }
@@ -135,7 +135,7 @@ function historyHTML(id) {
     <div class="he-top"><button class="link strong" data-a="openSession" data-id="${s.id}">${esc(fmtDate(s.start, true))}</button><span class="muted small"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}${s.imported ? ' · ' + t('imported') : ''}</span></div>
     ${metaChips(item.meta, equipChip(item) + stationChip(itemStation(s.gymId, item)))}
     ${item.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(item.note)}</div>` : ''}
-    <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId, item.equip), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${prShort(x.pr)}</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
+    <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId, item.equip, item.station), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${prShort(x.pr)}</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
   </div>`).join('');
 }
 
@@ -155,22 +155,38 @@ function recordsHTML(id) {
       <tbody>${reps.map((n) => `<tr><td>${n}</td><td><b>${fmtNum(r.reps[n].kg)} kg</b></td><td class="muted">${esc(fmtDate(r.reps[n].t, true))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
+// Kabelstations met standen of workouts voor deze oefening in deze gym (bij dit materiaal)
+function stationsWithMeta(id, gymId, eq) {
+  const pre = metaKey(id, gymId, eq) + '|st:';
+  const set = new Set(Object.keys(S.meta).filter((k) => k.startsWith(pre)).map((k) => k.slice(pre.length)));
+  exSessions(id, gymId, null, eq).forEach((x) => { if (x.item.station) set.add(x.item.station); });
+  return stationsOf(gymId).filter((st) => set.has(st.id)).map((st) => st.id);
+}
+
 function settingsHTML(id) {
   const gyms = d.gym === 'all' ? S.gyms : S.gyms.filter((g) => g.id === d.gym);
   const def = defEquip(id);
   return gyms.map((g) => {
     // Per materiaal: het standaardmateriaal plus wat je hier echt hebt gebruikt of ingesteld
     const eqs = curEq() ? [curEq()] : [...new Set([def, ...usedEquips(id, g.id),
-      ...Object.keys(S.meta).filter((k) => k.startsWith(id + '|' + g.id + '|')).map((k) => k.split('|')[2])])];
+      ...Object.keys(S.meta).filter((k) => k.startsWith(id + '|' + g.id + '|')).map((k) => k.split('|')[2]).filter((p) => p && !p.startsWith('st:'))])];
     return eqs.map((eq) => {
-      const m = getMeta(id, g.id, eq);
-      const has = m.fields.length || m.note || m.plusKg || m.step;
-      const eqTxt = eqs.length > 1 || eq !== def ? `<div class="muted small meta-eq">${icon('dumbbell', 'xs')} ${esc(equipLabel(eq))}</div>` : '';
-      return `<div class="card">
-      <div class="card-head"><h3><i class="gym-dot" style="background:${gymColor(g.id)}"></i>${esc(g.name)}</h3><button class="link" data-a="exdMeta" data-gym="${g.id}" data-eq="${eq}">${has ? t('edit') : t('add')}</button></div>
-      ${eqTxt}
+      const eqTxt = eqs.length > 1 || eq !== def ? `${icon('dumbbell', 'xs')} ${esc(equipLabel(eq))}` : '';
+      // Kabel: elk station heeft eigen standen; de kaart zonder station bewaart de notitie (en oude standen)
+      const sts = eq === 'cable' ? (curSt() ? [curSt()] : stationsWithMeta(id, g.id, eq)) : [];
+      const base = getMeta(id, g.id, eq);
+      const baseHas = base.fields.length || base.note || base.plusKg || base.step;
+      const list = eq !== 'cable' ? [null] : [...sts, ...(!curSt() && (baseHas || !sts.length) ? [null] : [])];
+      return list.map((st) => {
+        const m = st ? getMeta(id, g.id, eq, st) : base;
+        const has = m.fields.length || m.note || m.plusKg || m.step;
+        const sub = [eqTxt, st ? `${icon('cable', 'xs')} ${esc(stationName(g.id, st))}` : sts.length && base.fields.length ? `${icon('cable', 'xs')} ${t('stationNone')}` : ''].filter(Boolean).join(' · ');
+        return `<div class="card">
+      <div class="card-head"><h3><i class="gym-dot" style="background:${gymColor(g.id)}"></i>${esc(g.name)}</h3><button class="link" data-a="exdMeta" data-gym="${g.id}" data-eq="${eq}" data-st="${st || ''}">${has ? t('edit') : t('add')}</button></div>
+      ${sub ? `<div class="muted small meta-eq">${sub}</div>` : ''}
       ${has ? `${metaChips(m)}<div class="muted small meta-extra">${m.plusKg ? `${t('plusWeight')}: ${fmtNum(m.plusKg)} kg` : ''}${m.plusKg && m.step ? ' · ' : ''}${m.step ? `${t('stepKg')}: ${fmtNum(m.step)} kg` : ''}</div>` : `<p class="muted small">${t('noSettingsYet')}</p>`}
     </div>`;
+      }).join('');
     }).join('');
   }).join('') + `<p class="hint">${t('settingsHint')}</p>`;
 }
@@ -196,7 +212,7 @@ A.exdEq = (el) => { d.eq = el.dataset.eq || null; d.st = null; render(); };
 A.exdSt = (el) => { d.st = el.dataset.st || null; render(); };
 A.exdTab = (el) => { d.tab = el.dataset.t; render(); };
 A.exdMetric = (el) => { d.metric = el.dataset.m; render(); };
-A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render(), el.dataset.eq || null);
+A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render(), el.dataset.eq || null, el.dataset.st || null);
 
 A.exdMenu = async (el) => {
   const ex = exById(el.dataset.id);

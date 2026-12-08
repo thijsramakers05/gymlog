@@ -186,7 +186,7 @@ const D = {
   stepKg: ['Stap −/+', 'Step −/+'],
   plusHint: ['‘+’ is het extra gewichtje op het apparaat. Je tikt het aan naast het gewicht (+ of ++). Stap is de sprong van de −/+ knoppen.', '‘+’ is the small add-on weight on the machine. Tap it next to the weight (+ or ++). Step is the jump of the −/+ buttons.'],
   noSettingsYet: ['Nog geen standen voor deze gym.', 'No settings for this gym yet.'],
-  settingsHint: ['Standen en notities worden per gym en per materiaal onthouden en bij elke workout opgeslagen in de historie.', 'Settings and notes are remembered per gym and per equipment and saved with each workout.'],
+  settingsHint: ['Standen en notities worden per gym en per materiaal onthouden (standen bij kabels per kabelstation) en bij elke workout opgeslagen in de historie.', 'Settings and notes are remembered per gym and per equipment (settings for cables per cable station) and saved with each workout.'],
 
   // Oefeningen
   chooseExercise: ['Kies oefening', 'Choose exercise'],
@@ -828,6 +828,31 @@ const D = {
   foodPhotoCta: ['Maak een foto van het product', 'Take a photo of the product'],
   foodPhotoCtaSub: ['Dan herken je het de volgende keer meteen in je lijst', 'So you spot it straight away in your list next time'],
   foodPhotoHint: ['Je eigen foto komt in plaats van de foto van Open Food Facts en gaat mee naar je account.', 'Your own photo replaces the Open Food Facts photo and is saved to your account.'],
+  // Vooruit loggen, eigen eetmomenten, standen per kabelstation (1.13.0)
+  tomorrow: ['morgen', 'tomorrow'],
+  foodTodayBtn: ['Vandaag', 'Today'],
+  foodPickDay: ['Kies een dag', 'Pick a day'],
+  foodPickHint: ['Gekleurde dagen hebben al eten. Je kunt ook vooruit plannen.', 'Coloured days already have food. You can also plan ahead.'],
+  foodPlanned: ['vooruit', 'planned'],
+  foodCopyTomorrow: ['Kopieer naar morgen', 'Copy to tomorrow'],
+  foodCopyTo: ['Kopieer naar {day}', 'Copy to {day}'],
+  foodView: ['Bekijken', 'View'],
+  foodMomentAdd: ['Eetmoment toevoegen', 'Add eating moment'],
+  foodMomentAddAfter: ['Eetmoment hierna toevoegen', 'Add eating moment after this'],
+  foodMomentNew: ['Nieuw eetmoment', 'New eating moment'],
+  foodMomentNewText: ['Komt elke dag terug. Bijv. Brunch, Pre-workout of Avondsnack.', 'Shows up every day. E.g. Brunch, Pre-workout or Evening snack.'],
+  foodMomentPh: ['Bijv. Brunch', 'E.g. Brunch'],
+  foodMomentWhere: ['Waar komt het?', 'Where does it go?'],
+  foodMomentTop: ['Bovenaan', 'At the top'],
+  foodMomentAfter: ['Na {name}', 'After {name}'],
+  foodMomentAdded: ['‘{name}’ toegevoegd', '‘{name}’ added'],
+  foodMomentExists: ['‘{name}’ bestaat al', '‘{name}’ already exists'],
+  foodMomentMove: ['Verplaatsen', 'Move'],
+  foodMomentDelete: ['Eetmoment verwijderen', 'Delete eating moment'],
+  foodMomentDeleteQ: ['‘{name}’ verwijderen?', 'Delete ‘{name}’?'],
+  foodMomentDeleteText: ['{n} gelogde producten gaan naar Tussendoor.', '{n} logged items move to Snacks.'],
+  foodMomentDeleteText1: ['1 gelogd product gaat naar Tussendoor.', '1 logged item moves to Snacks.'],
+  stationSettingsHint: ['Standen, extra gewicht en stap gelden voor dit kabelstation. De notitie geldt voor de oefening.', 'Settings, extra weight and step apply to this cable station. The note applies to the exercise.'],
 };
 
 export const SUGGEST = {

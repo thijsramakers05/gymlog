@@ -50,24 +50,54 @@ export function lastEquip(ex, gym) {
   return null;
 }
 
-// ---------- Standen + notitie per apparaat per gym (en per materiaal) ----------
+// ---------- Standen + notitie per apparaat per gym (en per materiaal, en per kabelstation) ----------
 // Foto's gebruiken metaKey(ex, gym) zonder materiaal.
-export const metaKey = (ex, gym, equip) => {
-  const k = ex + '|' + (gym || '-');
+// Sleutel: oefening|gym, bij ander materiaal |materiaal erachter, op een kabelstation nog |st:<station>.
+// Op een kabelstation horen de standen (velden, extra gewicht, stap) bij dat station;
+// de notitie blijft bij de oefening (sleutel zonder station).
+export const metaKey = (ex, gym, equip, station) => {
+  let k = ex + '|' + (gym || '-');
   const e = equip ? eqPart(ex, equip) : '';
-  return e ? k + '|' + e : k;
+  if (e) k += '|' + e;
+  return station ? k + '|st:' + station : k;
 };
-export function getMeta(ex, gym, equip) {
-  const m = S.meta[metaKey(ex, gym, equip)];
+// Station telt alleen bij kabels
+export const metaSt = (ex, equip, station) => (station && (equip || defEquip(ex)) === 'cable' ? station : null);
+export function getMeta(ex, gym, equip, station) {
+  const m = S.meta[metaKey(ex, gym, equip, metaSt(ex, equip, station))];
   return { fields: [], note: '', plusKg: null, step: null, ...(m || {}) };
 }
-export function setMeta(ex, gym, m, equip) {
-  S.meta[metaKey(ex, gym, equip)] = m;
+export function setMeta(ex, gym, m, equip, station) {
+  S.meta[metaKey(ex, gym, equip, metaSt(ex, equip, station))] = m;
   persist('meta');
 }
+// Eenmalig (1.13.0): standen die al bestonden voor een kabeloefening gaan naar het station dat je
+// daar het laatst gebruikte. Andere stations beginnen leeg; de notitie blijft bij de oefening.
+export function migrateStationMeta() {
+  if (S.settings.metaSt) return;
+  let moved = 0;
+  for (const k of Object.keys(S.meta)) {
+    const parts = k.split('|');
+    if (parts.length > 3 || parts.some((p) => p.startsWith('st:'))) continue;
+    const [ex, g, eqp] = parts;
+    const gym = g === '-' ? null : g;
+    const eq = eqp || defEquip(ex);
+    const m = S.meta[k];
+    if (eq !== 'cable' || !gym || !m || !((m.fields && m.fields.length) || m.plusKg || m.step)) continue;
+    const st = lastStation(ex, gym);
+    if (!st) continue;
+    const sk = metaKey(ex, gym, eqp || null, st);
+    if (S.meta[sk]) continue;
+    S.meta[sk] = { fields: m.fields || [], plusKg: m.plusKg || null, step: m.step || null };
+    S.meta[k] = { ...m, fields: [], plusKg: null, step: null };
+    moved++;
+  }
+  S.settings.metaSt = 1;
+  return moved ? persist('meta', 'settings') : persist('settings');
+}
 // Standen als momentopname in de workout (de notitie gaat apart mee als item.note)
-export function snapshotMeta(ex, gym, equip) {
-  const m = getMeta(ex, gym, equip);
+export function snapshotMeta(ex, gym, equip, station) {
+  const m = getMeta(ex, gym, equip, station);
   const fields = m.fields.filter((f) => f.label || f.value);
   return fields.length ? { fields: JSON.parse(JSON.stringify(fields)), note: '' } : null;
 }
@@ -88,13 +118,13 @@ export function setExNote(ex, gym, equip, note) {
   setMeta(ex, gym, { ...m, note, noteSet: true }, equip);
 }
 export const restFor = (ex) => (exById(ex) && exById(ex).rest) || S.settings.rest;
-export const stepFor = (ex, gym, equip) => getMeta(ex, gym, equip).step || S.settings.step;
+export const stepFor = (ex, gym, equip, station) => getMeta(ex, gym, equip, station).step || S.settings.step;
 
 // ---------- Sets ----------
 export const isWork = (s) => s.type !== 'w';
-export function effKg(s, ex, gym, equip) {
+export function effKg(s, ex, gym, equip, station) {
   if (s.kg == null) return null;
-  const p = s.plus ? s.plus * (getMeta(ex, gym, equip).plusKg || 0) : 0;
+  const p = s.plus ? s.plus * (getMeta(ex, gym, equip, station).plusKg || 0) : 0;
   return s.kg + p;
 }
 export const e1rm = (kg, reps) => (!kg || !reps ? 0 : reps === 1 ? kg : kg * (1 + reps / 30));
@@ -180,7 +210,7 @@ export function itemVol(it, gym, onlyDone) {
   let v = 0;
   for (const st of it.sets) {
     if (!isWork(st) || !st.reps || (onlyDone && !st.done)) continue;
-    v += (effKg(st, it.exerciseId, gym, it.equip) || 0) * st.reps;
+    v += (effKg(st, it.exerciseId, gym, it.equip, it.station) || 0) * st.reps;
   }
   return v;
 }
@@ -207,7 +237,7 @@ export function records(ex, gym, excludeId, station, equip) {
       for (const st of it.sets) {
         if (!isWork(st) || !st.reps) continue;
         seen = true;
-        const kg = effKg(st, ex, s.gymId, it.equip) || 0;
+        const kg = effKg(st, ex, s.gymId, it.equip, it.station) || 0;
         r.all.push({ kg, reps: st.reps });
         if (!r.maxKg || kg > r.maxKg.kg || (kg === r.maxKg.kg && st.reps > r.maxKg.reps)) r.maxKg = { kg, reps: st.reps, t: s.start, set: st };
         const e = e1rm(kg, st.reps);
@@ -234,7 +264,7 @@ export function sessionStats(s) {
       if (st.pr) prs++;
       if (!isWork(st)) continue;
       sets++;
-      vol += (effKg(st, it.exerciseId, s.gymId, it.equip) || 0) * (st.reps || 0);
+      vol += (effKg(st, it.exerciseId, s.gymId, it.equip, it.station) || 0) * (st.reps || 0);
     }
   }
   return { sets, vol, prs, dur: s.end ? s.end - s.start : 0 };

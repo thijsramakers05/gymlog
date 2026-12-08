@@ -10,7 +10,14 @@ import { openSheet, closeSheet, updateSheet, sheetEl, actionSheet, confirmDialog
 import { scanBarcode } from '../scanner.js';
 import { photoImg, forgetPhoto, resizeImage } from '../visual.js';
 
-const mealLabel = (m) => t('meal_' + m);
+// Eigen eetmoment (bijv. Brunch) of een vast moment; onbekend moment = Tussendoor
+const mealLabel = (m) => F.momentName(m) || t('meal_' + (F.MEALS.includes(m) ? m : 's'));
+// Keuze van het eetmoment in een sheet: segmenten, of schuifbare chips als er meer dan vier zijn
+function mealPick(cur, action) {
+  const ids = F.mealIds();
+  if (ids.length <= 4) return `<div class="seg small">${ids.map((m) => `<button class="${cur === m ? 'on' : ''}" data-a="${action}" data-m="${m}">${esc(mealLabel(m))}</button>`).join('')}</div>`;
+  return `<div class="chips-scroll fd-meal-pick">${ids.map((m) => `<button class="fchip ${cur === m ? 'on' : ''}" data-a="${action}" data-m="${m}">${esc(mealLabel(m))}</button>`).join('')}</div>`;
+}
 const kcalTxt = (v) => fmtBig(v || 0);
 const gTxt = (v) => fmtNum(Math.round((v || 0) * 10) / 10);
 const unitOf = (x) => (x && x.unit === 'ml' ? 'ml' : 'g');
@@ -73,8 +80,10 @@ function weekCard(key) {
   const g = F.goals();
   const bars = [];
   let sumK = 0; let sumP = 0; let n = 0;
+  // Vooruit geplande dagen tellen niet mee: de grafiek eindigt uiterlijk vandaag
+  const end = key > F.todayKey() ? F.todayKey() : key;
   for (let i = 6; i >= 0; i--) {
-    const k = F.shiftKey(key, -i);
+    const k = F.shiftKey(end, -i);
     const s = F.sumDay(k);
     if (s.kcal) { sumK += s.kcal; sumP += s.p; n++; }
     const dg = F.dayGoals(k);
@@ -89,7 +98,7 @@ function weekCard(key) {
 function mealCard(key, m, items) {
   const tot = F.sumItems(items);
   return `<div class="card fd-meal">
-    <div class="fd-meal-h"><h3>${mealLabel(m)}</h3>${items.length ? `<span class="muted small">${kcalTxt(tot.kcal)} kcal</span>` : ''}<button class="icon-btn" data-a="foodMealMenu" data-m="${m}" data-k="${key}" aria-label="${t('more')}">${icon('more')}</button></div>
+    <div class="fd-meal-h"><h3>${esc(mealLabel(m))}</h3>${items.length ? `<span class="muted small">${kcalTxt(tot.kcal)} kcal</span>` : ''}<button class="icon-btn" data-a="foodMealMenu" data-m="${m}" data-k="${key}" aria-label="${t('more')}">${icon('more')}</button></div>
     ${items.map((e) => `<button class="fd-row" data-a="foodEditEntry" data-id="${e.id}" data-k="${key}">${foodThumb(entryFood(e), 'sm')}<span class="fd-row-main"><b>${esc(F.entryName(e) || t('foodQuick'))}</b><small>${esc([e.brand, amountText(e)].filter(Boolean).join(' · '))}</small></span><span class="fd-row-kcal">${kcalTxt(e.n.kcal)}</span></button>`).join('')}
     <button class="fd-add" data-a="foodAdd" data-m="${m}" data-k="${key}">${icon('plus', 'sm')} ${t('foodAdd')}</button>
   </div>`;
@@ -106,14 +115,15 @@ registerView('food', (keyParam) => {
   const tot = F.sumItems(day.items);
   const g = F.dayGoals(key);
   const wos = F.dayWorkouts(key);
-  const dayTitle = key === today ? t('today') : key === F.shiftKey(today, -1) ? t('yesterday') : fmtDate(F.keyTs(key));
+  const dayTitle = key === today ? t('today') : key === F.shiftKey(today, -1) ? t('yesterday') : key === F.shiftKey(today, 1) ? t('tomorrow') : fmtDate(F.keyTs(key));
   const train = wos.length || (S.active && key === today)
     ? `<div class="fd-train">${icon('dumbbell', 'sm')}<span>${t('foodTrainDay')}${wos.length ? ': ' + esc(wos.map((s) => s.name).join(', ')) : ''}</span>${g.extra ? `<b>+${kcalTxt(g.extra)} kcal</b>` : ''}</div>` : '';
-  return `<header class="big-head"><h1>${t('tabFood')}</h1><button class="icon-btn" data-a="foodMenu" aria-label="${t('more')}">${icon('more')}</button></header>
+  const ids = F.mealIds();
+  return `<header class="big-head"><h1>${t('tabFood')}</h1><div class="fd-head-r">${key !== today ? `<button class="link strong" data-a="foodToday">${t('foodTodayBtn')}</button>` : ''}<button class="icon-btn" data-a="foodMenu" aria-label="${t('more')}">${icon('more')}</button></div></header>
     <div class="fd-date">
       <button class="icon-btn" data-a="foodDay" data-k="${F.shiftKey(key, -1)}" aria-label="${t('foodPrevDay')}">${icon('chevL')}</button>
-      <button class="fd-date-l" data-a="foodToday"><b class="cap-first">${esc(dayTitle)}</b><small class="cap-first">${esc(fmtDateLong(F.keyTs(key)))}</small></button>
-      <button class="icon-btn" data-a="foodDay" data-k="${F.shiftKey(key, 1)}" ${key >= today ? 'disabled' : ''} aria-label="${t('foodNextDay')}">${icon('chevR')}</button>
+      <button class="fd-date-l" data-a="foodDatePick" data-k="${key}" aria-label="${t('foodPickDay')}"><b class="cap-first">${esc(dayTitle)} ${icon('chevD', 'xs')}</b><small class="cap-first">${esc(fmtDateLong(F.keyTs(key)))}${key > today ? ` · ${t('foodPlanned')}` : ''}</small></button>
+      <button class="icon-btn" data-a="foodDay" data-k="${F.shiftKey(key, 1)}" aria-label="${t('foodNextDay')}">${icon('chevR')}</button>
     </div>
     <div class="card fd-sum">
       <div class="fd-sum-top">${ring(tot.kcal, g.kcal)}
@@ -122,7 +132,8 @@ registerView('food', (keyParam) => {
       <div class="fd-macros">${['p', 'c', 'f'].map((k) => macroBar(k, tot[k], g[k])).join('')}</div>
       ${train}
     </div>
-    ${F.MEALS.map((m) => mealCard(key, m, day.items.filter((e) => e.meal === m))).join('')}
+    ${ids.map((m) => mealCard(key, m, F.mealItems(day.items, m, ids))).join('')}
+    <button class="btn ghost btn-block fd-moment-add" data-a="foodMomentAdd">${icon('plus', 'sm')} ${t('foodMomentAdd')}</button>
     ${weekCard(key)}
     ${attribution()}`;
 }, { tab: 'food', after: () => {
@@ -134,6 +145,97 @@ registerView('food', (keyParam) => {
 
 A.foodDay = (el) => go('food/' + el.dataset.k, true);
 A.foodToday = () => go('food', true);
+
+// ---------- Dag kiezen (ook vooruit: eten alvast plannen) ----------
+let pickMonth = 0;
+let pickKey = '';
+function dayPickHTML() {
+  const m = new Date(pickMonth);
+  const y = m.getFullYear();
+  const mo = m.getMonth();
+  const offset = (new Date(y, mo, 1).getDay() + 6) % 7;
+  const days = new Date(y, mo + 1, 0).getDate();
+  const today = F.todayKey();
+  const wd = t('weekdaysShort').split(',');
+  let cells = '';
+  for (let i = 0; i < offset; i++) cells += '<span></span>';
+  for (let d = 1; d <= days; d++) {
+    const k = F.dayKey(new Date(y, mo, d).getTime());
+    const has = S.foodDays[k] && S.foodDays[k].items.length;
+    cells += `<button class="cal-day ${has ? 'has' : ''} ${k === today ? 'today' : ''} ${k === pickKey ? 'sel' : ''}" data-a="foodPickDay" data-k="${k}">${d}</button>`;
+  }
+  const title = m.toLocaleDateString(S.settings.lang === 'en' ? 'en-GB' : 'nl-NL', { month: 'long', year: 'numeric' });
+  return `<h3 class="sheet-title">${t('foodPickDay')}</h3>
+    <div class="cal fd-cal"><div class="cal-head"><button class="icon-btn" data-a="foodPickNav" data-d="-1" aria-label="‹">${icon('chevL')}</button><b>${esc(title)}</b><button class="icon-btn" data-a="foodPickNav" data-d="1" aria-label="›">${icon('chevR')}</button></div>
+    <div class="cal-grid">${wd.map((x) => `<span class="cal-wd">${x}</span>`).join('')}${cells}</div></div>
+    <p class="muted small center">${t('foodPickHint')}</p>
+    ${pickKey !== today ? `<button class="btn secondary btn-block" data-a="foodPickDay" data-k="${today}">${t('foodTodayBtn')}</button>` : ''}`;
+}
+A.foodDatePick = (el) => {
+  pickKey = el.dataset.k || F.todayKey();
+  const d = new Date(F.keyTs(pickKey));
+  pickMonth = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  openSheet(dayPickHTML(), { cls: 'fd-pick' });
+};
+A.foodPickNav = (el) => {
+  const m = new Date(pickMonth);
+  pickMonth = new Date(m.getFullYear(), m.getMonth() + +el.dataset.d, 1).getTime();
+  updateSheet(dayPickHTML());
+};
+A.foodPickDay = (el) => {
+  closeSheet();
+  go(el.dataset.k === F.todayKey() ? 'food' : 'food/' + el.dataset.k, true);
+};
+
+// ---------- Eigen eetmomenten ----------
+// Plekken om een moment neer te zetten: bovenaan, of na een ander moment
+function placeOptions(skipId, curAfter) {
+  const list = F.moments().filter((x) => x.id !== skipId);
+  return [
+    { label: t('foodMomentTop'), value: '_top', icon: 'up', checked: curAfter === null },
+    ...list.map((x) => ({ label: t('foodMomentAfter', { name: mealLabel(x.id) }), value: x.id, icon: 'down', checked: curAfter === x.id })),
+  ];
+}
+const nameTaken = (name, skipId) => F.mealIds().some((id) => id !== skipId && mealLabel(id).trim().toLowerCase() === name.trim().toLowerCase());
+
+// afterId: undefined = vragen waar het moment komt, null = bovenaan
+async function addMomentFlow(afterId) {
+  const name = (await promptText({ title: t('foodMomentNew'), text: t('foodMomentNewText'), placeholder: t('foodMomentPh') }) || '').trim();
+  if (!name) return;
+  if (nameTaken(name)) { toast(t('foodMomentExists', { name }), 'warn'); return; }
+  if (afterId === undefined) {
+    const v = await actionSheet({ title: t('foodMomentWhere'), sub: name, options: placeOptions(null, undefined) });
+    if (!v) return;
+    afterId = v === '_top' ? null : v;
+  }
+  F.addMoment(name, afterId);
+  render();
+  toast(t('foodMomentAdded', { name }), 'check');
+}
+A.foodMomentAdd = () => addMomentFlow(undefined);
+
+async function renameMomentFlow(m) {
+  const name = (await promptText({ title: t('rename'), value: mealLabel(m) }) || '').trim();
+  if (!name || name === mealLabel(m)) return;
+  if (nameTaken(name, m)) { toast(t('foodMomentExists', { name }), 'warn'); return; }
+  F.renameMoment(m, name);
+  render();
+}
+async function moveMomentFlow(m) {
+  const ids = F.mealIds();
+  const i = ids.indexOf(m);
+  const v = await actionSheet({ title: t('foodMomentMove'), sub: mealLabel(m), options: placeOptions(m, i > 0 ? ids[i - 1] : null) });
+  if (!v) return;
+  F.moveMoment(m, v === '_top' ? null : v);
+  render();
+}
+async function deleteMomentFlow(m) {
+  const n = F.momentCount(m);
+  const ok = await confirmDialog({ title: t('foodMomentDeleteQ', { name: mealLabel(m) }), text: n ? t(n === 1 ? 'foodMomentDeleteText1' : 'foodMomentDeleteText', { n }) : '', ok: t('delete'), danger: true });
+  if (!ok) return;
+  F.deleteMoment(m);
+  render();
+}
 
 // ---------- Menu's ----------
 A.foodMenu = async () => {
@@ -158,26 +260,45 @@ A.foodMenu = async () => {
 A.foodMealMenu = async (el) => {
   const m = el.dataset.m;
   const key = el.dataset.k;
+  const today = F.todayKey();
   const day = F.getDay(key);
-  const items = day.items.filter((e) => e.meal === m);
+  const items = F.mealItems(day.items, m);
   const prevKey = F.shiftKey(key, -1);
-  const prevItems = F.getDay(prevKey).items.filter((e) => e.meal === m);
+  const prevItems = F.mealItems(F.getDay(prevKey).items, m);
+  const nextKey = F.shiftKey(key, 1);
+  const custom = F.isCustomMeal(m);
   const opts = [];
   if (prevItems.length) opts.push({ label: t('foodCopyPrev'), value: 'prev', icon: 'copy' });
   if (items.length) {
-    if (key !== F.todayKey()) opts.push({ label: t('foodCopyToday'), value: 'today', icon: 'copy' });
+    if (key !== today) opts.push({ label: t('foodCopyToday'), value: 'today', icon: 'copy' });
+    // Alvast voor de volgende dag (bijv. lunch voor morgen klaarzetten)
+    if (nextKey !== today) {
+      const lbl = nextKey === F.shiftKey(today, 1) ? t('foodCopyTomorrow') : t('foodCopyTo', { day: fmtDate(F.keyTs(nextKey)) });
+      opts.push({ label: lbl, value: 'next', icon: 'copy' });
+    }
     opts.push({ label: t('foodSaveMeal'), value: 'save', icon: 'note' });
-    opts.push({ label: t('foodClearMeal'), value: 'clear', icon: 'trash', danger: true });
   }
-  if (!opts.length) { go(`foodadd/${key}/${m}`); return; }
+  opts.push({ label: t('foodMomentAddAfter'), value: 'addAfter', icon: 'plus' });
+  if (custom) {
+    opts.push({ label: t('rename'), value: 'ren', icon: 'note' });
+    opts.push({ label: t('foodMomentMove'), value: 'move', icon: 'swap' });
+  }
+  if (items.length) opts.push({ label: t('foodClearMeal'), value: 'clear', icon: 'trash', danger: true });
+  if (custom) opts.push({ label: t('foodMomentDelete'), value: 'del', icon: 'trash', danger: true });
   const v = await actionSheet({ title: mealLabel(m), sub: fmtDateLong(F.keyTs(key)), options: opts });
   const copyTo = (k, list) => {
     const d = F.getDay(k);
     list.forEach((e) => d.items.push({ ...clone(e), id: uid(), meal: m, t: Date.now() }));
     F.saveDay(d);
   };
+  const view = (k) => ({ label: t('foodView'), fn: () => go(k === today ? 'food' : 'food/' + k, true) });
   if (v === 'prev') { copyTo(key, prevItems); toast(t('foodCopied', { n: prevItems.length }), 'check'); render(); }
-  else if (v === 'today') { copyTo(F.todayKey(), items); toast(t('foodCopied', { n: items.length }), 'check'); }
+  else if (v === 'today') { copyTo(today, items); toast(t('foodCopied', { n: items.length }), 'check', view(today)); }
+  else if (v === 'next') { copyTo(nextKey, items); toast(t('foodCopied', { n: items.length }), 'check', view(nextKey)); }
+  else if (v === 'addAfter') addMomentFlow(m);
+  else if (v === 'ren') renameMomentFlow(m);
+  else if (v === 'move') moveMomentFlow(m);
+  else if (v === 'del') deleteMomentFlow(m);
   else if (v === 'save') {
     const name = await promptText({ title: t('foodSaveMeal'), text: t('foodSaveMealText'), value: mealLabel(m) });
     if (!name) return;
@@ -187,7 +308,8 @@ A.foodMealMenu = async (el) => {
   } else if (v === 'clear') {
     const ok = await confirmDialog({ title: t('foodClearMealQ', { meal: mealLabel(m) }), ok: t('delete'), danger: true });
     if (!ok) return;
-    day.items = day.items.filter((e) => e.meal !== m);
+    const gone = new Set(items.map((e) => e.id));
+    day.items = day.items.filter((e) => !gone.has(e.id));
     F.saveDay(day);
     render();
   }
@@ -246,7 +368,7 @@ function addListHTML(key, m) {
 
 registerView('foodadd', (key, m, seg) => {
   key = /^\d{4}-\d{2}-\d{2}$/.test(key || '') ? key : F.todayKey();
-  m = F.MEALS.includes(m) ? m : F.mealNow();
+  m = F.mealIds().includes(m) ? m : F.mealNow();
   if (add.key !== key || add.m !== m) add = { key, m, q: '', seg: seg || (F.recentFoods().length ? 'recent' : 'mine'), results: null, online: null, busy: false, added: 0 };
   return `${navBar({ title: t('foodAddTo', { meal: mealLabel(m) }), backTo: 'food/' + key, right: add.added ? `<button class="link strong" data-a="back" data-to="food/${key}">${t('done')}</button>` : '' })}
     <div class="fd-add-top">
@@ -423,7 +545,7 @@ function amountHTML() {
     <div class="fd-am-row"><input class="in fd-am-in" id="fd-amt" data-in="foodAmt" inputmode="decimal" value="${fmtNum(am.amt)}" autocomplete="off">
       <div class="chips-scroll fd-units">${unitChips.map(([i, l]) => `<button class="fchip ${am.por === i ? 'on' : ''}" data-a="foodUnit" data-i="${i}">${esc(l)}</button>`).join('')}<button class="fchip ghost" data-a="foodAddPortion">+ ${t('foodPortion')}</button></div></div>
     <div class="fd-tot" id="fd-tot">${totalsHTML()}</div>
-    <div class="seg small">${F.MEALS.map((m) => `<button class="${am.meal === m ? 'on' : ''}" data-a="foodAmMeal" data-m="${m}">${mealLabel(m)}</button>`).join('')}</div>
+    ${mealPick(am.meal, 'foodAmMeal')}
     ${per100HTML(f)}
     ${f.src === 'nevo' ? `<p class="fd-attr">${t('foodAttrNevo')}</p>` : ''}
     <div class="fd-am-btns">
@@ -597,7 +719,7 @@ function openQuick(key, meal, entry) {
       <label class="field"><span>${t('nut_p')} (g)</span><input id="qa-p" inputmode="decimal" value="${v(n.p)}"></label></div>
     <div class="field-row"><label class="field"><span>${t('nut_c')} (g)</span><input id="qa-c" inputmode="decimal" value="${v(n.c)}"></label>
       <label class="field"><span>${t('nut_f')} (g)</span><input id="qa-f" inputmode="decimal" value="${v(n.f)}"></label></div>
-    <div class="seg small">${F.MEALS.map((m) => `<button class="${qa.meal === m ? 'on' : ''}" data-a="foodQaMeal" data-m="${m}">${mealLabel(m)}</button>`).join('')}</div>
+    ${mealPick(qa.meal, 'foodQaMeal')}
     <button class="btn primary btn-block" data-a="foodQaSave">${entry ? t('save') : t('foodAdd')}</button>
     ${entry ? `<button class="btn ghost danger btn-block" data-a="foodQaDel">${t('delete')}</button>` : ''}`, { cls: 'fd-am' });
   setTimeout(() => { const i = document.getElementById('qa-kcal'); if (i && !entry) i.focus(); }, 250);
