@@ -8,6 +8,7 @@ import {
 import { invalidateEx, ensureLibrary } from './logic.js';
 import { normName, relDay } from './util.js';
 import { render, route } from './core.js';
+import { applyTheme } from './theme.js';
 import { t } from './i18n.js';
 import { choose, toast } from './ui.js';
 import { forgetPhoto } from './visual.js';
@@ -217,7 +218,7 @@ function hashOf(v) {
 }
 
 const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal'];
-const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId', 'food'];
+const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId', 'food', 'theme'];
 
 function prefsData() {
   const p = { deletedLib: S.deletedLib || [] };
@@ -289,6 +290,7 @@ async function setLocal(kind, id, data, touched) {
     case 'prefs':
       if (data) {
         PREF_KEYS.forEach((k) => { if (k in data) S.settings[k] = data[k]; });
+        applyTheme(); // ook als het scherm nu niet ververst (typen, workout)
         S.deletedLib = data.deletedLib || [];
         touched.add('settings');
         touched.add('deletedLib');

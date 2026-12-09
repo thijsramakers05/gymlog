@@ -2,6 +2,7 @@
 import { S } from './store.js';
 import { t } from './i18n.js';
 import { esc, icon, fmtDur } from './util.js';
+import { applyTheme } from './theme.js';
 
 export const A = {};   // klik-acties: data-a="naam"
 export const IN = {};  // input-events: data-in="naam"
@@ -57,6 +58,7 @@ export function setNotice(fn) { notice = fn; }
 const NOTICE_ROUTES = ['home', 'history', 'friends', 'food', 'profile'];
 
 export function render(opts = {}) {
+  applyTheme(); // kleuren kunnen ook via de sync veranderd zijn (doet niets als er niets veranderde)
   const v = views[route.name] || views.home;
   const y = opts.y != null ? opts.y : window.scrollY;
   const html = v.fn(...route.params);

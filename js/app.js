@@ -17,6 +17,8 @@ import './views/exercises.js';
 import './views/food.js';
 import './views/profile.js';
 import './views/import.js';
+import './views/colors.js';
+import { applyTheme } from './theme.js';
 
 function bindEvents() {
   document.addEventListener('click', (e) => {
@@ -63,6 +65,7 @@ async function init() {
   }, 3000);
   await openStore();
   clearTimeout(slow);
+  applyTheme(true); // gekozen kleuren uit de instellingen (index.html zette al de kopie uit localStorage)
   if (document.getElementById('app').innerHTML.includes('Gymbie wordt bijgewerkt')) document.getElementById('app').innerHTML = '';
   if (!S.settings.seeded) {
     if (!S.gyms.length) {

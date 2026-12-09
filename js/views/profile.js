@@ -7,6 +7,7 @@ import { weekSeries, muscleSets, invalidateEx, ensureLibrary } from '../logic.js
 import { navBar, muscleLabel, pickRest, pickMinSec } from './shared.js';
 import { columnChart, lineChart } from '../charts.js';
 import { statTiles } from './history.js';
+import { themeSummary } from './colors.js';
 import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
@@ -211,6 +212,7 @@ registerView('profile', () => {
     </div>
     <h2 class="list-h">${t('settings')}</h2>
     <div class="list-card">
+      <button class="list-row" data-a="go" data-to="colors">${icon('palette')}<span class="lr-main">${t('thColors')}<small>${themeSummary()}</small></span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row" data-a="go" data-to="gyms">${icon('pin')}<span class="lr-main">${t('gyms')}</span><span class="muted">${S.gyms.length}</span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row" data-a="go" data-to="import">${icon('upload')}<span class="lr-main">${t('importSchedule')}</span>${icon('chevR', 'sm muted')}</button>
       <div class="list-row"><span class="ic-wrap">${icon('globe')}</span><span class="lr-main">${t('language')}</span><div class="seg small inline"><button class="${S.settings.lang === 'nl' ? 'on' : ''}" data-a="setLang" data-l="nl">NL</button><button class="${S.settings.lang === 'en' ? 'on' : ''}" data-a="setLang" data-l="en">EN</button></div></div>

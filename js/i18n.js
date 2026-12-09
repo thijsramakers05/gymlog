@@ -853,6 +853,20 @@ const D = {
   foodMomentDeleteText: ['{n} gelogde producten gaan naar Tussendoor.', '{n} logged items move to Snacks.'],
   foodMomentDeleteText1: ['1 gelogd product gaat naar Tussendoor.', '1 logged item moves to Snacks.'],
   stationSettingsHint: ['Standen, extra gewicht en stap gelden voor dit kabelstation. De notitie geldt voor de oefening.', 'Settings, extra weight and step apply to this cable station. The note applies to the exercise.'],
+  // Kleuren (1.14.0)
+  thColors: ['Kleuren', 'Colours'],
+  thMode: ['Weergave', 'Appearance'],
+  thAuto: ['Automatisch', 'Automatic'],
+  thLight: ['Licht', 'Light'],
+  thDark: ['Donker', 'Dark'],
+  thPalette: ['Kleurenpalet', 'Colour palette'],
+  thHint: ['Automatisch volgt licht of donker van je telefoon. Je keuze geldt meteen, en als je bent ingelogd ook op je andere apparaten.', 'Automatic follows your phone’s light or dark setting. Your choice applies right away, and on your other devices too when you’re logged in.'],
+  thPal_gymbie: ['Gymbie', 'Gymbie'],
+  thPal_nacht: ['Nachtblauw', 'Midnight'],
+  thPal_zon: ['Zonsondergang', 'Sunset'],
+  thPal_oceaan: ['Oceaan', 'Ocean'],
+  thPal_bos: ['Bos', 'Forest'],
+  thPal_framboos: ['Framboos', 'Raspberry'],
 };
 
 export const SUGGEST = {

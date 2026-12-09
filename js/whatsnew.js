@@ -37,13 +37,16 @@ export function checkWhatsNew() {
   setTimeout(() => {
     if (document.querySelector('.sheet-wrap, .dlg-wrap')) return;
     const one = news.length === 1;
+    const cta = news[0].go && /^[a-z]+$/.test(news[0].go.to) ? news[0].go : null; // nieuwste versie kan naar een scherm wijzen
     openSheet(`<div class="wn-head"><span class="wn-ic">${icon('star')}</span><h3>${one ? t('wnTitle', { v: news[0].v }) : t('wnTitleMulti')}</h3></div>
       ${news.map((c) => versionHTML(c, !one)).join('')}
-      <button class="btn primary btn-block" data-a="closeSheet">${t('wnOk')}</button>
+      ${cta ? `<button class="btn primary btn-block" data-a="wnGo" data-to="${cta.to}">${esc(txt(cta.label))}</button>
+      <button class="btn secondary btn-block" data-a="closeSheet">${t('wnOk')}</button>` : `<button class="btn primary btn-block" data-a="closeSheet">${t('wnOk')}</button>`}
       <button class="link small wn-all" data-a="wnAll">${t('wnAll')}</button>`, { cls: 'wn', onClose: () => setSeen(VERSION) });
   }, 700);
 }
 A.wnAll = () => { closeSheet(); go('whatsnew'); };
+A.wnGo = (el) => { closeSheet(); go(el.dataset.to); };
 
 // Alle updates, onder Profiel
 registerView('whatsnew', () => `${navBar({ title: t('whatsNew'), backTo: 'profile' })}

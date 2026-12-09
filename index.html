@@ -8,8 +8,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Gymbie">
   <meta name="format-detection" content="telephone=no">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f2f7">
+  <script>
+    // Kleuren direct goed zetten (vóór het eerste beeld); js/theme.js neemt het daarna over.
+    (function () {
+      var r = document.documentElement, t = {};
+      try { t = JSON.parse(localStorage.getItem('gymbie-theme') || '{}') || {}; } catch (e) {}
+      var m = t.mode || 'auto';
+      var dark = m === 'dark' || (m === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      if (dark) r.setAttribute('data-dark', '');
+      if (t.pal && t.pal !== 'gymbie' && /^[a-z]{2,12}$/.test(t.pal)) r.setAttribute('data-pal', t.pal);
+    })();
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">

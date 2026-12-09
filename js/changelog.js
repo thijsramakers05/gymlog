@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.13.0';
+export const VERSION = '1.14.0';
 
 export const CHANGES = [
+  {
+    v: '1.14.0',
+    date: '2026-12-09',
+    go: { to: 'colors', label: ['Kleuren kiezen', 'Pick colours'] }, // optioneel: knop in de melding naar dit scherm
+    items: [
+      ['Nieuw in Profiel: Kleuren. Kies uit zes kleurenpaletten: Gymbie, Nachtblauw, Zonsondergang, Oceaan, Bos en Framboos.', 'New in Profile: Colours. Pick one of six colour palettes: Gymbie, Midnight, Sunset, Ocean, Forest and Raspberry.'],
+      ['Kies zelf Licht, Donker of Automatisch (volgt je telefoon).', 'Choose Light, Dark or Automatic (follows your phone).'],
+      ['Je kleuren gelden meteen, en als je bent ingelogd ook op je andere apparaten.', 'Your colours apply right away, and on your other devices too when you’re logged in.'],
+    ],
+  },
   {
     v: '1.13.0',
     date: '2026-12-08',
