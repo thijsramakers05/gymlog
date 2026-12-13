@@ -553,6 +553,15 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .move-banner p { color: var(--text-2); }
 .mb-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .mb-btns a.btn { text-decoration: none; }
+.mb-body { flex: 1; min-width: 0; }
+.fb-banner { position: relative; }
+.fb-banner b { padding-right: 28px; }
+.mb-x { position: absolute; top: 2px; right: 2px; width: 40px; height: 40px; display: grid; place-items: center; color: var(--text-2); }
+.fb-thumb { display: flex; gap: 12px; align-items: center; margin: 4px 0; }
+.fb-thumb img { width: 84px; height: 120px; object-fit: cover; object-position: top; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.fb-thumb-btns { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.fb-info { display: flex; flex-direction: column; gap: 2px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; color: var(--text-2); }
+.fb-info b { font-size: 13px; color: var(--text); }
 
 /* ---------- Account ---------- */
 .acc-intro { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; color: var(--text-2); line-height: 1.45; }

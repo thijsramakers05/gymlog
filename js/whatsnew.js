@@ -7,6 +7,7 @@ import { A, registerView, route, go } from './core.js';
 import { openSheet, closeSheet } from './ui.js';
 import { navBar } from './views/shared.js';
 import { VERSION, CHANGES, cmpVer } from './changelog.js';
+import { isAndroid } from './device.js';
 
 const KEY = 'gymbie-seen-version';
 const FIRST_WITH_NOTES = '1.10.0'; // eerdere versies kenden deze melding nog niet
@@ -32,7 +33,8 @@ export function checkWhatsNew() {
   if (cmpVer(seen, VERSION) >= 0) return;
   // Niet tijdens een workout of bij inloggen via een e-maillink; dan de volgende keer
   if (S.active || route.name === 'workout' || route.name === 'account') return;
-  const news = CHANGES.filter((c) => cmpVer(c.v, seen) > 0 && cmpVer(c.v, VERSION) <= 0).slice(0, 3);
+  const forMe = (c) => c.only !== 'android' || isAndroid; // updates die alleen Android raken: elders geen melding
+  const news = CHANGES.filter((c) => cmpVer(c.v, seen) > 0 && cmpVer(c.v, VERSION) <= 0 && forMe(c)).slice(0, 3);
   if (!news.length) { setSeen(VERSION); return; }
   setTimeout(() => {
     if (document.querySelector('.sheet-wrap, .dlg-wrap')) return;

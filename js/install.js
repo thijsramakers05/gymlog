@@ -26,8 +26,9 @@ function installNotice() {
     <div class="mb-btns"><button class="btn small primary" data-a="installNow">${t('insNow')}</button><button class="btn small secondary" data-a="installHide">${t('insLater')}</button></div></div></div>`;
 }
 
-export function initInstall() {
-  if (!onOldHost()) setNotice(installNotice); // op de oude link staat daar de verhuismelding
+// other = kaartje dat mag verschijnen als er niets te installeren valt (feedback.js)
+export function initInstall(other) {
+  if (!onOldHost()) setNotice(() => installNotice() || other()); // op de oude link staat daar de verhuismelding
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -36,7 +37,10 @@ window.addEventListener('beforeinstallprompt', (e) => {
   offer = e;
   // Kaartje erbij zetten zonder het scherm opnieuw op te bouwen (je kunt net iets aan het typen zijn)
   const main = document.querySelector('#app > main');
-  if (main && !document.querySelector('.install-banner')) main.insertAdjacentHTML('afterbegin', installNotice());
+  const html = installNotice();
+  if (!main || !html || document.querySelector('.install-banner')) return;
+  main.querySelectorAll('.move-banner').forEach((x) => x.remove()); // nooit twee kaartjes tegelijk
+  main.insertAdjacentHTML('afterbegin', html);
 });
 window.addEventListener('appinstalled', () => {
   offer = null;

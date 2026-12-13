@@ -6,6 +6,7 @@ import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
 import { initMoveNotice } from './move.js';
 import { initInstall } from './install.js';
+import { initFeedback, feedbackNotice } from './feedback.js';
 import { ensurePush, listenForClicks } from './push.js';
 import { checkWhatsNew, watchUpdates } from './whatsnew.js';
 import './views/home.js';
@@ -89,7 +90,8 @@ async function init() {
   bindEvents();
   setPreRoute(captureAuthLink);
   initMoveNotice();
-  initInstall();
+  initInstall(feedbackNotice);
+  initFeedback();
   initRouter();
   setInterval(tick, 1000);
   const local = ['localhost', '127.0.0.1', ''].includes(location.hostname);

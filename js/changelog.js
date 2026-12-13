@@ -1,8 +1,16 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.14.1';
+export const VERSION = '1.14.2';
 
 export const CHANGES = [
+  {
+    v: '1.14.2',
+    date: '2026-12-13',
+    only: 'android', // optioneel: de melding na een update alleen op Android tonen
+    items: [
+      ['Android: werkt er iets niet? Meld het via Profiel › Probleem melden. Je kiest zelf naar wie je het stuurt.', 'Android: something not working? Report it via Profile › Report a problem. You choose who to send it to.'],
+    ],
+  },
   {
     v: '1.14.1',
     date: '2026-12-13',

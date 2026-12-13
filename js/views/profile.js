@@ -11,7 +11,7 @@ import { themeSummary } from './colors.js';
 import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
-import { isIOS } from '../device.js';
+import { isIOS, isAndroid } from '../device.js';
 import { showInstallRow } from '../install.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
@@ -233,6 +233,7 @@ registerView('profile', () => {
     <div class="list-card">
       <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
       ${showInstallRow() ? `<button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>` : ''}
+      ${isAndroid ? `<button class="list-row" data-a="fbReport">${icon('chat')}<span class="lr-main">${t('fbReport')}<small>${t('fbReportSub')}</small></span>${icon('chevR', 'sm muted')}</button>` : ''}
       <button class="list-row danger" data-a="wipeAll">${icon('trash')}<span class="lr-main">${t('wipeAll')}</span></button>
     </div>
     <p class="muted center small pad">Gymbie ${VERSION}</p>`;
