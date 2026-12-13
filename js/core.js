@@ -3,6 +3,7 @@ import { S } from './store.js';
 import { t } from './i18n.js';
 import { esc, icon, fmtDur } from './util.js';
 import { applyTheme } from './theme.js';
+import { backClosesLayer } from './layers.js';
 
 export const A = {};   // klik-acties: data-a="naam"
 export const IN = {};  // input-events: data-in="naam"
@@ -47,7 +48,12 @@ function onRoute() {
 }
 
 export function initRouter() {
-  window.addEventListener('popstate', () => { depth = Math.max(0, depth - 1); onRoute(); });
+  window.addEventListener('popstate', () => {
+    // Terug terwijl er een venster openstaat: alleen het venster sluiten, dit scherm blijft (niet bij links uit e-mails)
+    if (lastKey != null && /^(#\/.*)?$/.test(location.hash) && backClosesLayer()) { history.pushState(null, '', lastKey || '#/home'); return; }
+    depth = Math.max(0, depth - 1);
+    onRoute();
+  });
   route = parseHash();
   render({ y: 0 });
 }

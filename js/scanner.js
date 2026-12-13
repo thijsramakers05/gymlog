@@ -2,6 +2,7 @@
 // Safari op de iPhone heeft geen ingebouwde BarcodeDetector, daarom deze bibliotheek.
 import { t } from './i18n.js';
 import { icon } from './util.js';
+import { addLayer } from './layers.js';
 
 let zx = null;
 async function loadZx() {
@@ -39,6 +40,7 @@ export function scanBarcode() {
     const finish = (val) => {
       if (done) return;
       done = true;
+      release();
       clearTimeout(timer);
       if (stream) stream.getTracks().forEach((tr) => tr.stop());
       document.removeEventListener('visibilitychange', onHide);
@@ -47,6 +49,7 @@ export function scanBarcode() {
       if (!document.querySelector('.sheet-wrap')) document.body.classList.remove('noscroll');
       resolve(val);
     };
+    const release = addLayer(() => finish(null)); // terugknop = annuleren
     // App naar de achtergrond: camera uit. Niet tijdens de toestemmingsvraag (die kan de pagina ook even verbergen).
     const onHide = () => { if (document.hidden && stream) finish(null); };
     document.addEventListener('visibilitychange', onHide);

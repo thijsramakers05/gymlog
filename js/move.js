@@ -7,6 +7,7 @@ import { loggedIn } from './cloud.js';
 
 export const NEW_URL = 'https://gymbie.github.io/';
 const OLD_HOST = 'thijsramakers05.github.io';
+export const onOldHost = () => location.hostname === OLD_HOST;
 
 export function moveNotice() {
   const acc = loggedIn();
@@ -16,5 +17,5 @@ export function moveNotice() {
 }
 
 export function initMoveNotice() {
-  if (location.hostname === OLD_HOST) setNotice(moveNotice);
+  if (onOldHost()) setNotice(moveNotice);
 }

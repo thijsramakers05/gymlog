@@ -1,5 +1,6 @@
 // Teksten in het Nederlands en Engels: key: [nl, en]
 import { S } from './store.js';
+import { isIOS, isAndroid } from './device.js';
 
 const D = {
   // Tabs & algemeen
@@ -867,6 +868,37 @@ const D = {
   thPal_oceaan: ['Oceaan', 'Ocean'],
   thPal_bos: ['Bos', 'Forest'],
   thPal_framboos: ['Framboos', 'Raspberry'],
+  // Installeren als app (1.14.1)
+  insNow: ['Installeren', 'Install'],
+  insLater: ['Niet nu', 'Not now'],
+  insBannerTitle: ['Gymbie als app op je telefoon', 'Gymbie as an app on your phone'],
+  insBannerText: ['Eigen icoon, schermvullend, en hij werkt ook zonder internet.', 'Its own icon, full screen, and it works offline too.'],
+  insManual: ['Doet de knop niets? Dan kan het ook zo:', 'Button not doing anything? You can also do it like this:'],
+  insA1: ['Open deze pagina in <b>Chrome</b>.', 'Open this page in <b>Chrome</b>.'],
+  insA2: ['Tik op de <b>drie puntjes</b> (⋮) naast de adresbalk.', 'Tap the <b>three dots</b> (⋮) next to the address bar.'],
+  insA3: ['Kies <b>Toevoegen aan startscherm</b> en daarna <b>Installeren</b>.', 'Choose <b>Add to Home screen</b>, then <b>Install</b>.'],
+  insANote: ['De app en Chrome delen dezelfde gegevens. Wis je in Chrome de sitegegevens, dan is Gymbie ook leeg. Met een account staat alles ook veilig online.', 'The app and Chrome share the same data. If you clear site data in Chrome, Gymbie is emptied too. With an account everything is also kept safely online.'],
+  insDone: ['Gymbie is geïnstalleerd', 'Gymbie is installed'],
+  insFailed: ['Installeren lukte niet via de knop. Volg de stappen.', 'The button could not install the app. Follow the steps.'],
+  backupSaved: ['Back-up opgeslagen bij je downloads', 'Backup saved to your downloads'],
+
+  // Teksten per toestel: 'sleutel@android' geldt op Android, 'sleutel@other' overal behalve op de iPhone.
+  // t('sleutel') kiest zelf de juiste; op de iPhone geldt altijd de gewone sleutel.
+  'installHelp@android': ['Installeren op Android', 'Install on Android'],
+  'installHelp@other': ['Installeren als app', 'Install as an app'],
+  'backupHint@other': ['Je gegevens staan alleen op dit toestel. Maak af en toe een back-up en bewaar die in bijvoorbeeld Google Drive of OneDrive.', 'Your data lives only on this device. Make a backup now and then and keep it in Google Drive or OneDrive, for example.'],
+  'importFileText@other': ['.xlsx van dit toestel, uit Google Drive of OneDrive.', '.xlsx from this device, Google Drive or OneDrive.'],
+  'xlsxUnsupported@other': ['Je browser kan .xlsx niet uitpakken. Werk hem bij, of plak de cellen.', 'Your browser can’t unpack .xlsx. Update it, or paste the cells.'],
+  'photoHint@other': ['Foto van het apparaat in {gym}. Je ziet hem bij deze oefening als je in deze gym traint. Hij staat alleen op dit toestel en gaat mee in je back-up.', 'Photo of the machine at {gym}. It shows on this exercise when you train at this gym. It stays on this device and is included in backups.'],
+  'movedTextAcc@android': ['Open de nieuwe link in Chrome, log in met je account (al je gegevens komen mee) en installeer Gymbie daar. Daarna kun je dit oude icoon verwijderen.', 'Open the new link in Chrome, sign in with your account (all your data comes along) and install Gymbie there. You can then remove this old icon.'],
+  'movedTextAcc@other': ['Open de nieuwe link en log in met je account: al je gegevens komen mee.', 'Open the new link and sign in with your account: all your data comes along.'],
+  'movedTextNoAcc@android': ['Maak eerst een account, dan gaan al je gegevens automatisch mee (of maak een back-up). Open daarna de nieuwe link in Chrome, log in en installeer Gymbie daar.', 'First create an account so all your data moves along automatically (or make a backup). Then open the new link in Chrome, sign in and install Gymbie there.'],
+  'movedTextNoAcc@other': ['Maak eerst een account, dan gaan al je gegevens automatisch mee (of maak een back-up). Open daarna de nieuwe link en log in.', 'First create an account so all your data moves along automatically (or make a backup). Then open the new link and sign in.'],
+  'notifHint@android': ['Tik op een melding om meteen naar je workout te gaan. Een web-app kan niet live op je vergrendelscherm blijven staan (zoals bij een sport-app uit de Play Store); dit is het dichtst daarbij.', 'Tap a notification to jump straight to your workout. A web app cannot stay live on your lock screen (like a Play Store fitness app); this is the closest thing.'],
+  'notifDenied@android': ['Meldingen zijn geblokkeerd. Sta ze toe bij Instellingen → Apps → Gymbie → Meldingen. Gebruik je Gymbie in Chrome: ⋮ → Instellingen → Site-instellingen → Meldingen.', 'Notifications are blocked. Allow them in Settings → Apps → Gymbie → Notifications. Using Gymbie in Chrome: ⋮ → Settings → Site settings → Notifications.'],
+  'notifDenied@other': ['Meldingen zijn geblokkeerd. Sta ze toe bij de site-instellingen van je browser.', 'Notifications are blocked. Allow them in your browser’s site settings.'],
+  'scanDenied@android': ['Geen toegang tot de camera. Sta het toe in Chrome bij ⋮ › Instellingen › Site-instellingen › Camera, of typ de code in.', 'No camera access. Allow it in Chrome under ⋮ › Settings › Site settings › Camera, or type the code.'],
+  'scanDenied@other': ['Geen toegang tot de camera. Sta het toe in je browser, of typ de code in.', 'No camera access. Allow it in your browser, or type the code.'],
 };
 
 export const SUGGEST = {
@@ -874,8 +906,14 @@ export const SUGGEST = {
   en: ['Seat', 'Back pad', 'Pin', 'Height', 'Handle', 'Foot plate', 'Bench angle', 'Cable height'],
 };
 
+const DEVICE = isIOS ? [] : isAndroid ? ['@android', '@other'] : ['@other'];
+function entry(k) {
+  for (const d of DEVICE) if (D[k + d]) return D[k + d];
+  return D[k];
+}
+
 export function t(k, v) {
-  const e = D[k];
+  const e = entry(k);
   let s = e ? (S.settings.lang === 'en' ? e[1] : e[0]) : k;
   if (v) s = s.replace(/\{(\w+)\}/g, (_, n) => (v[n] != null ? v[n] : ''));
   return s;

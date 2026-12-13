@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.14.0';
+export const VERSION = '1.14.1';
 
 export const CHANGES = [
+  {
+    v: '1.14.1',
+    date: '2026-12-13',
+    items: [
+      ['Gymbie is nu ook aangepast voor Android. Heb je vrienden met een Android-telefoon? Stuur ze gerust de link.', 'Gymbie is now adapted for Android too. Got friends with an Android phone? Feel free to send them the link.'],
+      ['Android: de terugknop sluit nu eerst het open venster, in plaats van de app.', 'Android: the back button now closes the open window first, instead of the app.'],
+      ['Android: installeren als app kan via de knop bij Training of via Profiel.', 'Android: install it as an app with the button under Workout or via Profile.'],
+      ['Op de iPhone werkt alles zoals je gewend bent.', 'On iPhone everything works the way you’re used to.'],
+    ],
+  },
   {
     v: '1.14.0',
     date: '2026-12-09',

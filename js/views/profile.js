@@ -11,6 +11,8 @@ import { themeSummary } from './colors.js';
 import { actionSheet, confirmDialog, promptText, toast, openSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as push from '../push.js';
+import { isIOS } from '../device.js';
+import { showInstallRow } from '../install.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -230,7 +232,7 @@ registerView('profile', () => {
     ${lastBackup && Date.now() - lastBackup < 14 * 864e5 ? '' : `<p class="hint">${t('backupHint')}</p>`}
     <div class="list-card">
       <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
-      <button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>
+      ${showInstallRow() ? `<button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>` : ''}
       <button class="list-row danger" data-a="wipeAll">${icon('trash')}<span class="lr-main">${t('wipeAll')}</span></button>
     </div>
     <p class="muted center small pad">Gymbie ${VERSION}</p>`;
@@ -281,7 +283,7 @@ A.backupExport = async () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   mark();
-  toast(t('backupDone'), 'check');
+  toast(t(isIOS ? 'backupDone' : 'backupSaved'), 'check');
 };
 
 CH.backupImport = async (el) => {
@@ -313,18 +315,6 @@ A.wipeAll = async () => {
   await replaceAll({ settings: { lang: S.settings.lang } });
   invalidateEx();
   location.reload();
-};
-
-A.installHelp = () => {
-  openSheet(`<h3 class="sheet-title">${t('installHelp')}</h3>
-    <ol class="steps">
-      <li>${t('install1')}</li>
-      <li>${t('install2')}</li>
-      <li>${t('install3')}</li>
-      <li>${t('install4')}</li>
-    </ol>
-    <p class="hint">${t('installNote')}</p>
-    <button class="btn primary btn-block" data-a="closeSheet">${t('ok')}</button>`, { cls: 'form-sheet' });
 };
 
 // ---------- Lichaamsgewicht ----------

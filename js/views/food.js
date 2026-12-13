@@ -8,6 +8,7 @@ import { navBar } from './shared.js';
 import { columnChart } from '../charts.js';
 import { openSheet, closeSheet, updateSheet, sheetEl, actionSheet, confirmDialog, promptText, toast, choose } from '../ui.js';
 import { scanBarcode } from '../scanner.js';
+import { IMG_ACCEPT } from '../device.js';
 import { photoImg, forgetPhoto, resizeImage } from '../visual.js';
 
 // Eigen eetmoment (bijv. Brunch) of een vast moment; onbekend moment = Tussendoor
@@ -57,7 +58,7 @@ function foodThumb(f, cls = '') {
 const entryFood = (e) => (e.food && F.foodById(e.food)) || { id: e.food, src: e.src };
 const nevoThumbFood = (r) => ({ id: 'nevo-' + r.code, src: 'nevo', group: r.group });
 const hasAnyPhoto = (f) => F.hasOwnPhoto(f.id) || !!(f.img && OFF_IMG.test(f.img));
-const photoField = (ctx) => `<input type="file" accept="image/*" class="vh" data-ch="foodPhoto" data-ctx="${ctx}">`;
+const photoField = (ctx) => `<input type="file" accept="${IMG_ACCEPT}" class="vh" data-ch="foodPhoto" data-ctx="${ctx}">`;
 
 // ---------- Dagboek ----------
 function ring(eaten, goal) {

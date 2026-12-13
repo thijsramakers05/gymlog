@@ -2,6 +2,7 @@
 import { A } from './core.js';
 import { esc, icon } from './util.js';
 import { t } from './i18n.js';
+import { addLayer } from './layers.js';
 
 const root = () => document.getElementById('overlay-root');
 const stack = [];
@@ -12,7 +13,9 @@ export function openSheet(html, opts = {}) {
   wrap.innerHTML = `<div class="sheet-backdrop" data-a="closeSheet"></div><div class="sheet ${opts.full ? 'full' : ''} ${opts.cls || ''}"><div class="grabber"></div><div class="sheet-body">${html}</div></div>`;
   wrap.addEventListener('touchmove', (e) => { if (!e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
   root().appendChild(wrap);
-  stack.push({ wrap, opts });
+  const entry = { wrap, opts, release: null };
+  stack.push(entry);
+  entry.release = addLayer(() => { if (stack.includes(entry)) closeSheet(); }); // terugknop = sluiten zonder keuze
   document.body.classList.add('noscroll');
   return wrap;
 }
@@ -27,6 +30,7 @@ export function updateSheet(html) {
 export function closeSheet(val) {
   const top = stack.pop();
   if (!top) return;
+  top.release();
   if (document.activeElement && top.wrap.contains(document.activeElement)) document.activeElement.blur();
   top.wrap.classList.add('closing');
   setTimeout(() => top.wrap.remove(), 200);
@@ -50,7 +54,8 @@ export function actionSheet({ title, sub, options }) {
 }
 A.asPick = (el) => closeSheet(+el.dataset.i);
 
-function dialog(inner, onClick) {
+// onCancel: de terugknop (zelfde als annuleren)
+function dialog(inner, onClick, onCancel) {
   const wrap = document.createElement('div');
   wrap.className = 'dlg-wrap';
   wrap.innerHTML = `<div class="dlg">${inner}</div>`;
@@ -59,17 +64,21 @@ function dialog(inner, onClick) {
     const b = e.target.closest('button[data-i]');
     if (!b) return;
     e.stopPropagation();
-    onClick(b, () => wrap.remove());
+    onClick(b, close);
   });
   root().appendChild(wrap);
-  return wrap;
+  const release = addLayer(() => onCancel(close));
+  function close() { release(); wrap.remove(); }
+  return { wrap, close };
 }
 
 export function choose({ title, text, options }) {
   return new Promise((res) => {
     const inner = `<div class="dlg-body">${title ? `<h3>${esc(title)}</h3>` : ''}${text ? `<p>${esc(text)}</p>` : ''}</div>
       <div class="dlg-btns ${options.length > 2 ? 'col' : ''}">${options.map((o, i) => `<button class="${o.primary ? 'primary' : ''} ${o.danger ? 'danger' : ''}" data-i="${i}">${esc(o.label)}</button>`).join('')}</div>`;
-    dialog(inner, (b, close) => { close(); res(options[+b.dataset.i].value); });
+    // Terugknop: de keuze die niets doet (annuleren, later, nee)
+    const none = [null, false, 'no'].find((v) => options.some((o) => o.value === v));
+    dialog(inner, (b, close) => { close(); res(options[+b.dataset.i].value); }, (close) => { close(); res(none === undefined ? null : none); });
   });
 }
 
@@ -84,10 +93,9 @@ export function promptText({ title, text, value = '', placeholder = '', inputmod
     const inner = `<div class="dlg-body">${title ? `<h3>${esc(title)}</h3>` : ''}${text ? `<p>${esc(text)}</p>` : ''}
       <input class="dlg-input" value="${esc(value)}" placeholder="${esc(placeholder)}" inputmode="${inputmode}" autocomplete="off"></div>
       <div class="dlg-btns"><button data-i="0">${t('cancel')}</button><button class="primary" data-i="1">${esc(ok || t('ok'))}</button></div>`;
-    let wrap;
-    const finish = (v) => { wrap.remove(); res(v); };
-    wrap = dialog(inner, (b) => finish(b.dataset.i === '1' ? wrap.querySelector('input').value.trim() : null));
-    const input = wrap.querySelector('input');
+    const d = dialog(inner, (b) => finish(b.dataset.i === '1' ? input.value.trim() : null), () => finish(null));
+    const input = d.wrap.querySelector('input');
+    const finish = (v) => { d.close(); res(v); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(input.value.trim()); });
     input.focus();
     try { input.setSelectionRange(0, input.value.length); } catch (e) { /* type zonder selectie */ }

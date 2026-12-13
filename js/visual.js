@@ -5,6 +5,7 @@ import { t } from './i18n.js';
 import { esc, icon } from './util.js';
 import { exById, exName, gymName, metaKey, musclesOf } from './logic.js';
 import { openSheet, updateSheet, sheetEl, confirmDialog, toast } from './ui.js';
+import { IMG_ACCEPT } from './device.js';
 
 // ---------- Silhouet ----------
 // Figuur in een vlak van 100 × 200. Linkerhelft wordt gespiegeld voor rechts.
@@ -187,7 +188,7 @@ export async function resizeImage(file, max = 1200) {
 }
 
 export function photoInput(exId, gymId) {
-  return `<input type="file" accept="image/*" class="vh" data-ch="photoPick" data-ex="${exId}" data-gym="${gymId}">`;
+  return `<input type="file" accept="${IMG_ACCEPT}" class="vh" data-ch="photoPick" data-ex="${exId}" data-gym="${gymId}">`;
 }
 
 // ---------- Sheet met foto + spierkaart ----------

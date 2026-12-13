@@ -7,6 +7,7 @@ import * as cloud from './cloud.js';
 import { t } from './i18n.js';
 import { exName } from './logic.js';
 import { fmtNum } from './util.js';
+import { isIOS, standalone } from './device.js';
 
 // Tijden in seconden. doomTitle/doomBody leeg = standaardtekst (in de taal van de app).
 const DEFAULTS = {
@@ -35,12 +36,10 @@ export function minText(sec) {
 }
 
 export const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 
 // Toestand voor het instellingenscherm
 export function state() {
-  if (!supported()) return isIOS() && !standalone() ? 'install' : 'unsupported';
+  if (!supported()) return isIOS && !standalone() ? 'install' : 'unsupported';
   if (!cloud.loggedIn()) return 'login';
   if (Notification.permission === 'denied') return 'denied';
   return notif().on && Notification.permission === 'granted' ? 'on' : 'off';

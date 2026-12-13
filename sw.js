@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.14.0';
+const VERSION = 'gymlog-v1.14.1';
 const ASSETS = [
   './',
   'index.html',
@@ -25,6 +25,9 @@ const ASSETS = [
   'js/changelog.js',
   'js/whatsnew.js',
   'js/theme.js',
+  'js/device.js',
+  'js/layers.js',
+  'js/install.js',
   'js/views/colors.js',
   'js/views/food.js',
   'js/views/friends.js',
@@ -43,6 +46,7 @@ const ASSETS = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
+  'icons/badge-96.png',
 ];
 
 self.addEventListener('install', (e) => {
@@ -89,7 +93,7 @@ self.addEventListener('push', (e) => {
     tag,
     renotify: true,
     icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
+    badge: 'icons/badge-96.png', // Android: wit silhouet in de statusbalk (de iPhone gebruikt dit niet)
     data: { hash },
   }));
 });
