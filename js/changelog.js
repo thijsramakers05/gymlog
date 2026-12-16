@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.16.0';
+export const VERSION = '1.17.0';
 
 export const CHANGES = [
+  {
+    v: '1.17.0',
+    date: '2026-12-16',
+    go: { to: 'plan', label: ['Naar je routine', 'Go to your routine'] },
+    items: [
+      ['In je routine kun je een training nu optioneel maken, bijvoorbeeld "Wielrennen of rust" op maandag en donderdag.', 'You can now make a session optional in your routine, for example "Cycling or rest" on Monday and Thursday.'],
+      ['Gefietst op maandag? Dan wordt donderdag vanzelf een rustdag. Niet gefietst? Dan blijft hij donderdag staan, en maandag telt niet als gemist.', 'Cycled on Monday? Then Thursday turns into a rest day automatically. Didn’t cycle? Then it stays on Thursday, and Monday doesn’t count as missed.'],
+      ['Kies zelf hoe vaak per week: bijvoorbeeld 2× wielrennen, verdeeld over drie mogelijke dagen.', 'Choose how often per week: for example cycling 2×, spread over three possible days.'],
+    ],
+  },
   {
     v: '1.16.0',
     date: '2026-12-16',

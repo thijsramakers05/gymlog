@@ -189,8 +189,9 @@ export function dayWorkouts(key) {
   const b = addDays(a, 1);
   return S.sessions.filter((s) => s.start >= a && s.start < b);
 }
-// Geplande training op een dag in de toekomst (uit je routine of een aangepaste dag)
-export const dayPlanned = (key) => (key > todayKey() ? planFor(keyTs(key)).items : []);
+// Geplande training op een dag in de toekomst (uit je routine of een aangepaste dag).
+// Optioneel ("of rust") telt niet mee: misschien wordt het rust.
+export const dayPlanned = (key) => (key > todayKey() ? planFor(keyTs(key)).items.filter((it) => !it.opt) : []);
 export const isTrainDay = (key) => dayWorkouts(key).length > 0
   || !!(S.active && S.active.start >= keyTs(key) && S.active.start < addDays(keyTs(key), 1))
   || dayPlanned(key).length > 0;

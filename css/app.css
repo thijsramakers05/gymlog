@@ -1196,6 +1196,23 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .rt-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-chip.cardio { background: var(--sp-run-soft); color: var(--sp-run); }
 .rt-rest { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--text-3); }
+/* Optioneel "of rust" (1.17.0) */
+.rt-chip.opt { background: transparent; border: 1.5px dashed currentColor; padding: 4.5px 8.5px; }
+.rt-chip small { font-size: 12px; font-weight: 500; opacity: 0.8; white-space: nowrap; }
+.pd.st-opt .pd-ic { background: transparent; border: 1.5px dashed currentColor; }
+.pd.st-opt .pd-lbl { color: var(--text-2); }
+.pdp-row.opt > .ic:first-child { opacity: 0.85; }
+.pdp-row.skip { min-height: 46px; }
+.pdp-row.skip > .ic:first-child { color: var(--text-3); }
+.pdp-row.skip .lr-main > span { color: var(--text-2); font-weight: 500; }
+.rt-goal { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; min-height: 58px; border-bottom: 0.5px solid var(--line); }
+.rt-goal:last-child { border-bottom: 0; }
+.rt-goal > .ic:first-child { color: var(--accent-text); flex: none; }
+.rt-goal .lr-main > span { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-step { display: flex; align-items: center; gap: 2px; flex: none; }
+.rt-step b { font-size: 14px; font-variant-numeric: tabular-nums; min-width: 78px; text-align: center; white-space: nowrap; }
+.rt-step .icon-btn { width: 34px; height: 34px; background: var(--surface-2); border-radius: 10px; }
+.rt-step .icon-btn:disabled { opacity: 0.35; }
 .rt-len { display: flex; gap: 10px; justify-content: center; margin: 2px 0 6px; }
 .rt-len .btn { gap: 4px; }
 .pe-list { margin: 6px 0 4px; background: var(--surface-2); border-radius: 12px; overflow: hidden; }

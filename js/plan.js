@@ -1,7 +1,7 @@
 // Planning en cardio.
 // Routine = vast weekschema (ma–zo) of een cyclus (bijv. Push–Pull–Legs–Rust die steeds herhaalt).
 // Eén routine is actief. Losse dagen kun je aanpassen zonder de routine te veranderen (S.planDays).
-// Plan-item: { t: 'tpl', id } (een workout) of { t: 'cardio', sport, label? }. Lege dag = rust.
+// Plan-item: { t: 'tpl', id } (een workout) of { t: 'cardio', sport, label? }, met opt: true = "of rust". Lege dag = rust.
 // Cardio wordt opgeslagen als gewone sessie met kind 'cardio' (zonder oefeningen), zodat historie,
 // vrienden, kudos en de voedingsdoelen er vanzelf mee werken.
 import { S, persist } from './store.js';
@@ -100,7 +100,11 @@ export function routineItems(ts, r = activeRoutine()) {
 const beforeRoutine = (ts) => { const r = activeRoutine(); return !!(r && r.from && startOfDay(ts) < keyTs(r.from)); };
 
 const valid = (items) => (items || []).filter((it) => (it.t === 'tpl' ? !!tplOf(it.id) : it.t === 'cardio'));
-const norm = (it) => (it.t === 'tpl' ? { t: 'tpl', id: it.id } : { t: 'cardio', sport: SPORTS.includes(it.sport) ? it.sport : 'run', ...(it.label ? { label: it.label } : {}) });
+const norm = (it) => {
+  const o = it.t === 'tpl' ? { t: 'tpl', id: it.id } : { t: 'cardio', sport: SPORTS.includes(it.sport) ? it.sport : 'run', ...(it.label ? { label: it.label } : {}) };
+  if (it.opt) o.opt = true;
+  return o;
+};
 const same = (a, b) => JSON.stringify(a.map(norm)) === JSON.stringify(b.map(norm));
 
 // Plan voor een dag: eigen aanpassing, anders de actieve routine
@@ -154,34 +158,128 @@ export function sessionsOn(ts) {
   return S.sessions.filter((s) => !s.imported && s.start >= a && s.start < b).sort((x, y) => x.start - y.start);
 }
 const exact = (it, s) => (it.t === 'tpl' ? !isCardio(s) && s.templateId === it.id : isCardio(s) && sportOf(s) === it.sport);
+// Een andere krachttraining telt ook voor een geplande workout (bijv. een lege workout gestart)
+const loose = (it, s) => it.t === 'tpl' && !isCardio(s);
 
-// state: rest (niets gepland, niets gedaan), extra (niets gepland maar wel getraind), done, part (deels),
-// missed (voorbij en niets gedaan), pre (voorbij, maar van vóór de routine), today (vandaag, nog te doen), todo (later)
-export function dayInfo(ts) {
-  const day = startOfDay(ts);
-  const today = startOfDay(Date.now());
+// ---------- Optioneel ("Wielrennen of rust") ----------
+// Dezelfde optionele training op meerdere dagen is samen één doel per week (bij een cyclus: per ronde),
+// bijv. "Wielrennen 1× per week, op ma, do of za". Is het doel gehaald, dan worden de andere optionele
+// dagen vanzelf rust. Een optionele dag telt nooit als gemist. Aantal per groep in routine.optN[key].
+export const optKey = (it) => (it.t === 'tpl' ? 'tpl:' + it.id : 'cardio:' + it.sport);
+const inGroup = (key, s) => (key.startsWith('tpl:') ? !isCardio(s) && s.templateId === key.slice(4) : isCardio(s) && 'cardio:' + sportOf(s) === key);
+export function optTarget(key, r = activeRoutine()) {
+  const n = r && r.optN ? Math.round(+r.optN[key]) : 0;
+  return n >= 1 ? Math.min(14, n) : 1;
+}
+export function setOptTarget(r, key, n) {
+  r.optN = { ...(r.optN || {}) };
+  if (n > 1) r.optN[key] = Math.min(14, Math.round(n));
+  else delete r.optN[key];
+  if (!Object.keys(r.optN).length) delete r.optN;
+}
+// Optionele groepen in een routine: [{ key, it, days: [dagindex…], n }]
+export function routineOptGroups(r) {
+  const m = new Map();
+  r.days.forEach((items, i) => valid(items).forEach((it) => {
+    if (!it.opt) return;
+    const k = optKey(it);
+    if (!m.has(k)) m.set(k, { key: k, it, days: [] });
+    const g = m.get(k);
+    if (!g.days.includes(i)) g.days.push(i);
+  }));
+  return [...m.values()].map((g) => ({ ...g, n: Math.min(optTarget(g.key, r), g.days.length) }));
+}
+// De periode waarin een optioneel doel geldt: de week (ma–zo), of de cyclusronde
+function periodOf(ts) {
+  const r = activeRoutine();
+  if (r && r.mode === 'cycle' && r.days.length) {
+    const i = routineIndex(r, ts);
+    return { ps: startOfDay(addDays(startOfDay(ts), -i)), len: r.days.length, per: 'cycle' };
+  }
+  return { ps: startOfDay(weekStart(ts)), len: 7, per: 'week' };
+}
+
+// Plan en trainingen van één dag aan elkaar koppelen. Eerst precies (dezelfde workout of sport),
+// pas daarna "een andere krachttraining"; vaste onderdelen gaan voor optionele.
+function matchDay(day) {
   const { items, custom, pre } = planFor(day);
   const done = sessionsOn(day);
   const used = new Set();
-  const res = items.map((it) => ({ it, s: null }));
-  res.forEach((r) => {
-    const s = done.find((x) => !used.has(x.id) && exact(r.it, x));
+  const res = items.map((it, i) => ({ it, i, s: null, opt: !!it.opt }));
+  const pass = (list, fn) => list.forEach((r) => {
+    if (r.s) return;
+    const s = done.find((x) => !used.has(x.id) && fn(r.it, x));
     if (s) { r.s = s; used.add(s.id); }
   });
-  // Een andere krachttraining telt ook voor een geplande workout (bijv. een lege workout gestart)
-  res.forEach((r) => {
-    if (r.s || r.it.t !== 'tpl') return;
-    const s = done.find((x) => !used.has(x.id) && !isCardio(x));
-    if (s) { r.s = s; used.add(s.id); }
-  });
-  const extra = done.filter((x) => !used.has(x.id));
-  const n = res.filter((r) => r.s).length;
+  const fixed = res.filter((r) => !r.opt);
+  const opts = res.filter((r) => r.opt);
+  pass(fixed, exact); pass(opts, exact); pass(fixed, loose); pass(opts, loose);
+  return { day, res, done, extra: done.filter((x) => !used.has(x.id)), custom, pre };
+}
+
+// Per optionele groep in een periode: kansen (optionele dagen), wanneer gedaan (hits) en het doel (n).
+// Een training op een dag waar hij niet gepland stond telt ook mee.
+function optGroups(days, per) {
+  const m = new Map();
+  for (const d of days) {
+    for (const r of d.res) {
+      if (!r.opt) continue;
+      const k = optKey(r.it);
+      if (!m.has(k)) m.set(k, { key: k, per, chances: 0, hits: [] });
+      const g = m.get(k);
+      g.chances++;
+      if (r.s) g.hits.push(r.s.start);
+    }
+  }
+  for (const d of days) {
+    for (const s of d.extra) {
+      for (const g of m.values()) if (inGroup(g.key, s)) { g.hits.push(s.start); break; }
+    }
+  }
+  for (const g of m.values()) {
+    g.n = Math.min(optTarget(g.key), g.chances);
+    g.hits.sort((a, b) => a - b);
+  }
+  return m;
+}
+
+// state: rest (niets gepland, niets gedaan), extra (niets gepland maar wel getraind), done, part (deels),
+// missed (voorbij en niets gedaan), pre (voorbij, maar van vóór de routine), today (vandaag, nog te doen), todo (later),
+// opt (alleen nog een optionele training open)
+// items: [{ it, i (plek in planFor), s (sessie of null), opt, g (groep, bij optioneel en nog open) }]
+// skipped: optionele trainingen die vervallen zijn: why 'done' (doel al gehaald) of 'past' (dag voorbij)
+export function dayInfo(ts) {
+  const day = startOfDay(ts);
+  const today = startOfDay(Date.now());
+  const me = matchDay(day);
+  let items = me.res;
+  const skipped = [];
+  if (items.some((r) => r.opt && !r.s)) {
+    const P = periodOf(day);
+    const all = Array.from({ length: P.len }, (_, i) => {
+      const x = startOfDay(addDays(P.ps, i));
+      return x === day ? me : matchDay(x);
+    });
+    if (!all.includes(me)) all.push(me);
+    const groups = optGroups(all, P.per);
+    items = [];
+    me.res.forEach((r) => {
+      if (!r.opt || r.s) { items.push(r); return; }
+      const g = groups.get(optKey(r.it));
+      if (g.hits.length >= g.n) skipped.push({ ...r, g, why: 'done' });
+      else if (day < today) skipped.push({ ...r, g, why: 'past' });
+      else items.push({ ...r, g });
+    });
+  }
+  const n = items.filter((r) => r.s).length;
+  const need = items.filter((r) => !r.opt || r.s).length; // een open optionele training hoeft niet
   let state;
-  if (!res.length) state = done.length ? 'extra' : 'rest';
-  else if (n === res.length) state = 'done';
+  if (!items.length) state = me.done.length ? 'extra' : 'rest';
+  else if (!need) state = 'opt';
+  else if (n === need) state = 'done';
   else if (n) state = 'part';
-  else state = day < today ? (pre ? 'pre' : 'missed') : day === today ? 'today' : 'todo';
-  return { ts: day, key: dayKey(day), items: res, extra, done, custom, pre, state, isToday: day === today, past: day < today, future: day > today };
+  else state = day < today ? (me.pre ? 'pre' : 'missed') : day === today ? 'today' : 'todo';
+  return { ts: day, key: dayKey(day), items, skipped, extra: me.extra, done: me.done, custom: me.custom, pre: me.pre, state, isToday: day === today, past: day < today, future: day > today };
 }
 
 // ---------- Cardio ----------
