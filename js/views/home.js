@@ -8,6 +8,8 @@ import { pickGym } from './shared.js';
 import { startWorkout } from './workout.js';
 import { actionSheet, choose, confirmDialog, openSheet, closeSheet, toast } from '../ui.js';
 import { markManual, offerSaveLoc } from '../gymloc.js';
+import { planStrip } from './plan.js';
+import './cardio.js';
 
 function tplCard(tpl, gid) {
   const names = tpl.items.map((it) => exName(resolveEx(tpl, it, gid)));
@@ -43,8 +45,9 @@ registerView('home', () => {
   const tpls = S.templates.filter((x) => !x.gymId || x.gymId === gid);
   const other = otherTpls(gid).length;
   return `<header class="big-head"><h1>${t('tabTraining')}</h1><button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
+    ${planStrip()}
     <button class="gym-chip" data-a="homeGym">${icon('pin')}<span>${esc(gym ? gym.name : t('chooseGym'))}</span>${icon('chevD', 'sm')}</button>
-    <button class="btn btn-block secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmpty')}</span></button>
+    <div class="start-row"><button class="btn secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmptyShort')}</span></button><button class="btn secondary start-cardio" data-a="logCardio">${icon('run')}<span>${t('cdLogShort')}</span></button></div>
     <div class="section-head"><h2>${t('workouts')}</h2>
       <div class="sh-actions"><button class="link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('import')}</button><button class="link" data-a="newTpl">${icon('plus', 'sm')} ${t('new')}</button></div></div>
     ${tpls.length ? tpls.map((x) => tplCard(x, gid)).join('') : emptyCard(other && gid)}

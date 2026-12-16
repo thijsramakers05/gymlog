@@ -1,6 +1,7 @@
 import { S, openStore, persist } from './store.js';
 import { A, IN, CH, initRouter, setPreRoute, go, route } from './core.js';
 import { ensureLibrary, migrateStationMeta } from './logic.js';
+import { prunePlan } from './plan.js';
 import { uid } from './util.js';
 import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
@@ -11,6 +12,8 @@ import { initGymLoc } from './gymloc.js';
 import { ensurePush, listenForClicks } from './push.js';
 import { checkWhatsNew, watchUpdates } from './whatsnew.js';
 import './views/home.js';
+import './views/plan.js';
+import './views/cardio.js';
 import './views/account.js';
 import './views/friends.js';
 import './views/template.js';
@@ -85,6 +88,7 @@ async function init() {
   ensureLibrary();
   // 1.13.0: bestaande standen van kabeloefeningen naar het laatst gebruikte kabelstation
   try { await migrateStationMeta(); } catch (e) { console.error('migrateStationMeta', e); }
+  try { prunePlan(); } catch (e) { console.error('prunePlan', e); } // oude aanpassingen per dag opruimen
   await initCloud();
   document.documentElement.lang = S.settings.lang;
   injectSprite();

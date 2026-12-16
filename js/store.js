@@ -14,6 +14,8 @@ export const S = {
   foods: [],     // voedingsmiddelen: gescand (Open Food Facts), NEVO of eigen product
   foodDays: {},  // voedingsdagboek per dag: { 'JJJJ-MM-DD': { id, items: [...] } }
   meals: [],     // vaste maaltijden
+  routines: [],  // weekschema's (of cycli): { id, name, mode: 'week'|'cycle', days: [[plan-items]], on, from, start }
+  planDays: {},  // losse aanpassingen per dag: { 'JJJJ-MM-DD': { items: [...] } }
 };
 
 export const DEFAULT_SETTINGS = {
@@ -27,8 +29,8 @@ export const DEFAULT_SETTINGS = {
   seeded: false,
 };
 
-const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals'];
-const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true };
+const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals', 'routines', 'planDays'];
+const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true, planDays: true };
 let db = null;
 
 const wrap = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });

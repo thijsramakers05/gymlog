@@ -3,6 +3,7 @@
 // f (vet), sat (verzadigd vet), fib (vezels), salt (zout). Dagboekregels bewaren een momentopname van de waarden.
 import { S, persist, photoKeys, deletePhoto } from './store.js';
 import { uid, normName, pad, dateStrToTs, addDays } from './util.js';
+import { planFor } from './plan.js';
 
 export const NUTR = ['kcal', 'p', 'c', 'sug', 'f', 'sat', 'fib', 'salt'];
 export const MEALS = ['b', 'l', 'd', 's'];
@@ -188,8 +189,11 @@ export function dayWorkouts(key) {
   const b = addDays(a, 1);
   return S.sessions.filter((s) => s.start >= a && s.start < b);
 }
+// Geplande training op een dag in de toekomst (uit je routine of een aangepaste dag)
+export const dayPlanned = (key) => (key > todayKey() ? planFor(keyTs(key)).items : []);
 export const isTrainDay = (key) => dayWorkouts(key).length > 0
-  || !!(S.active && S.active.start >= keyTs(key) && S.active.start < addDays(keyTs(key), 1));
+  || !!(S.active && S.active.start >= keyTs(key) && S.active.start < addDays(keyTs(key), 1))
+  || dayPlanned(key).length > 0;
 
 // Doel voor een dag: op trainingsdagen komt de extra energie bij de koolhydraten
 export function dayGoals(key) {

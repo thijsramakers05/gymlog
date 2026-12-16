@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.15.0';
+const VERSION = 'gymlog-v1.16.0';
 const ASSETS = [
   './',
   'index.html',
@@ -30,6 +30,9 @@ const ASSETS = [
   'js/install.js',
   'js/feedback.js',
   'js/gymloc.js',
+  'js/plan.js',
+  'js/views/plan.js',
+  'js/views/cardio.js',
   'js/views/colors.js',
   'js/views/food.js',
   'js/views/friends.js',

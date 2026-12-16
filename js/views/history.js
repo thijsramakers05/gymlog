@@ -11,6 +11,8 @@ import { locale } from '../util.js';
 import { R } from '../friends.js';
 import { myId } from '../cloud.js';
 import { commentsSection, afterComments, commentCount, togetherLine, togetherOwn, tagFriends } from './social.js';
+import { isCardio, sportOf, sportName } from '../plan.js';
+import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -53,6 +55,15 @@ function sessionCard(s) {
   const shown = s.items.slice(0, 6);
   const kn = (R.bySession.get(s.id) || []).length;
   const cn = myId() ? commentCount(myId(), s.id) : 0;
+  if (isCardio(s)) {
+    return `<div class="card sess cd-sess" data-a="openSession" data-id="${s.id}">
+    <div class="sess-top"><div><div class="sess-name">${cardioTitle(s)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
+      <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}</span></div>
+    ${myId() ? togetherLine(myId(), s.id) : ''}
+    ${cardioStatsLine(s)}
+    ${s.note ? `<div class="sess-ex muted small">${esc(s.note)}</div>` : ''}
+  </div>`;
+  }
   return `<div class="card sess" data-a="openSession" data-id="${s.id}">
     <div class="sess-top"><div><div class="sess-name">${esc(s.name)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
       <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
@@ -110,6 +121,15 @@ function kudosLine(id) {
 registerView('session', (id) => {
   const s = S.sessions.find((x) => x.id === id);
   if (!s) return notFound();
+  if (isCardio(s)) {
+    return `${navBar({ title: s.name, right: `<button class="icon-btn" data-a="sessMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>` })}
+    <div class="sd-head"><div class="muted cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div>
+      <div class="muted cd-sd-sport"><span class="cd-badge s-${sportOf(s)}">${icon(sportOf(s), 'xs')}</span>${esc(sportName(sportOf(s)))}</div></div>
+    ${cardioDetail(s)}
+    ${kudosLine(s.id)}
+    ${togetherOwn(s)}
+    ${commentsSection(myId(), s.id)}`;
+  }
   const st = sessionStats(s);
   const ed = editing === id;
   const right = ed
@@ -159,6 +179,26 @@ A.sessEditDone = () => { editing = null; render(); };
 
 A.sessMenu = async (el) => {
   const s = S.sessions.find((x) => x.id === el.dataset.id);
+  if (!s) return;
+  if (isCardio(s)) {
+    const c = await actionSheet({
+      title: s.name,
+      options: [
+        { label: t('edit'), value: 'edit', icon: 'note' },
+        ...(myId() ? [{ label: t('togetherTag'), value: 'together', icon: 'users' }] : []),
+        { label: t('deleteCardio'), value: 'del', icon: 'trash', danger: true },
+      ],
+    });
+    if (c === 'edit') go('cardio/' + s.id);
+    else if (c === 'together') tagFriends(s);
+    else if (c === 'del') {
+      const ok = await confirmDialog({ title: t('deleteSessionQ'), text: t('deleteCardioText'), ok: t('delete'), danger: true });
+      if (!ok) return;
+      await deleteSession(s.id);
+      back('history');
+    }
+    return;
+  }
   const v = await actionSheet({
     title: s.name,
     options: [

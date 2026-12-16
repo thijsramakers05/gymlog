@@ -12,6 +12,8 @@ import { actionSheet, confirmDialog, toast } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
 import { commentsSection, afterComments, commentCount, togetherLine, togetherFriend, acceptInvite, ago } from './social.js';
+import { isCardio } from '../plan.js';
+import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
 
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 let addMsg = null; // { ok, text }
@@ -86,6 +88,15 @@ function feedCard(uidF, s) {
   const st = sessStats(s);
   const names = (s.items || []).slice(0, 4).map((it) => esc(fExName(d, it.exerciseId)));
   const prs = prCount(s);
+  if (isCardio(s)) {
+    return `<div class="card sess feed" data-a="openFSession" data-f="${uidF}" data-id="${esc(s.id)}">
+    <div class="feed-top">${avatar(uidF)}<div class="feed-who"><b>${esc(fr.nameOf(uidF))}</b><span class="muted small">${esc(relDay(s.start))} · ${fmtTime(s.start)}</span></div></div>
+    <div class="sess-name">${cardioTitle(s)}</div>
+    ${cardioStatsLine(s)}
+    ${togetherLine(uidF, s.id)}
+    ${kudosBar(uidF, s.id)}
+  </div>`;
+  }
   return `<div class="card sess feed" data-a="openFSession" data-f="${uidF}" data-id="${esc(s.id)}">
     <div class="feed-top">${avatar(uidF)}<div class="feed-who"><b>${esc(fr.nameOf(uidF))}</b><span class="muted small">${esc(relDay(s.start))} · ${fmtTime(s.start)}</span></div>${prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${prs}</span>` : ''}</div>
     <div class="sess-name">${esc(s.name || 'Workout')}</div>
@@ -406,6 +417,14 @@ registerView('fsession', (fid, sid) => {
   if (!fr.kudosOf(fid, sid) && !kLoading.has(fr.kKey(fid, sid))) {
     kLoading.add(fr.kKey(fid, sid));
     fr.loadKudos([[fid, sid]]).then(rerender(['fsession'])).catch(() => {});
+  }
+  if (isCardio(s)) {
+    return `${navBar({ title: s.name || 'Cardio' })}
+    <div class="feed-top fs-who">${avatar(fid)}<div class="feed-who"><b>${esc(fr.nameOf(fid))}</b><span class="muted small cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</span></div></div>
+    <div class="card kudos-card">${kudosBar(fid, sid, true)}</div>
+    ${togetherFriend(fid, sid)}
+    ${cardioDetail(s)}
+    ${commentsSection(fid, sid)}`;
   }
   return `${navBar({ title: s.name || 'Workout' })}
     <div class="feed-top fs-who">${avatar(fid)}<div class="feed-who"><b>${esc(fr.nameOf(fid))}</b><span class="muted small cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}${gym ? ' · ' + esc(gym.name) : ''}</span></div></div>

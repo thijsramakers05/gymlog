@@ -14,6 +14,7 @@ import * as push from '../push.js';
 import { isIOS, isAndroid } from '../device.js';
 import { showInstallRow } from '../install.js';
 import { geoOk, locOf, autoOn, forgetGym } from '../gymloc.js';
+import { cardioSports, cardioWeeks, sportName } from '../plan.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -21,6 +22,30 @@ export { VERSION };
 
 let wkMetric = 'sets';
 let mWeek = weekStart(Date.now());
+let cdSp = null; // sport in de cardiografiek
+
+// Cardio: kilometers per week per sport (alleen als je cardio hebt gelogd)
+function cardioCard() {
+  const sports = cardioSports();
+  if (!sports.length) return '';
+  if (!sports.includes(cdSp)) cdSp = sports[0];
+  const wk = cardioWeeks(10, cdSp);
+  const bars = wk.map((w) => ({
+    label: String(isoWeek(w.ws)),
+    value: w.km,
+    tip: `<b>${esc(fmtNum(w.km))} km</b><span>${esc(t('weekN', { n: isoWeek(w.ws) }))} · ${w.n}×</span>`,
+  }));
+  const cur = wk[wk.length - 1];
+  return `<div class="card">
+      <div class="card-head"><h3>${t('cdPerWeek')}</h3>${sports.length > 1
+        ? `<div class="seg small inline">${sports.map((sp) => `<button class="${sp === cdSp ? 'on' : ''}" data-a="cdStatSport" data-s="${sp}" aria-label="${esc(sportName(sp))}">${icon(sp, 'sm')}</button>`).join('')}</div>`
+        : `<span class="muted small cd-one">${icon(cdSp, 'sm')} ${esc(sportName(cdSp))}</span>`}</div>
+      <p class="chart-title muted small">${esc(t('cdKmPerWeek', { sport: sportName(cdSp) }))}</p>
+      ${columnChart({ bars })}
+      <p class="hint">${esc(t('cdThisWeek', { km: fmtNum(cur.km), n: cur.n }))}</p>
+    </div>`;
+}
+A.cdStatSport = (el) => { cdSp = el.dataset.s; render(); };
 
 function bodyweightCard() {
   const bw = [...S.bodyweight].sort((a, b) => a.t - b.t);
@@ -208,6 +233,7 @@ registerView('profile', () => {
       <div class="card-head"><h3>${t('muscleGroups')}</h3><div class="week-nav"><button class="icon-btn" data-a="mWeek" data-d="-1">${icon('chevL', 'sm')}</button><span>${isThis ? t('thisWeek') : t('weekN', { n: isoWeek(mWeek) })}</span><button class="icon-btn" data-a="mWeek" data-d="1" ${isThis ? 'disabled' : ''}>${icon('chevR', 'sm')}</button></div></div>
       ${ms.length ? `<div class="hbars">${ms.map((m) => `<div class="hb-row"><span class="hb-label">${muscleLabel(m.muscle)}</span><div class="hb-track"><div class="hb-fill" style="width:${(m.sets / max) * 100}%"></div></div><span class="hb-val">${m.sets}</span></div>`).join('')}</div><p class="hint">${t('muscleHint')}</p>` : `<p class="muted small">${t('noSetsWeek')}</p>`}
     </div>
+    ${cardioCard()}
     ${bodyweightCard()}
     <h2 class="list-h">${t('account')}</h2>
     <div class="list-card">

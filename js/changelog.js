@@ -1,8 +1,19 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.15.0';
+export const VERSION = '1.16.0';
 
 export const CHANGES = [
+  {
+    v: '1.16.0',
+    date: '2026-12-16',
+    go: { to: 'plan', label: ['Plan je week', 'Plan your week'] },
+    items: [
+      ['Plan je trainingen: maak een routine met per dag een workout, cardio of rust. Bijvoorbeeld ma Chest, di Back, wo rust. Of een cyclus zoals Push, Pull, Legs, Rust.', 'Plan your training: create a routine with a workout, cardio or rest for each day. For example Mon Chest, Tue Back, Wed rest. Or a cycle like Push, Pull, Legs, Rest.'],
+      ['Bij Training zie je je week. Vandaag start je de geplande workout met één tik, en wat je gedaan hebt wordt afgevinkt.', 'Workout shows your week. Start today’s planned workout with one tap, and what you did gets ticked off.'],
+      ['Past het een dag niet? Verplaats hem naar morgen of wissel twee dagen. Je routine blijft hetzelfde.', 'Doesn’t a day work out? Move it to tomorrow or swap two days. Your routine stays the same.'],
+      ['Nieuw: hardlopen, wielrennen en zwemmen loggen, met tijd, afstand, tempo, hartslag en hoe het voelde. Je ziet ze in je historie, bij je statistieken en bij je vrienden.', 'New: log running, cycling and swimming, with time, distance, pace, heart rate and how it felt. They show up in your history, your stats and for your friends.'],
+    ],
+  },
   {
     v: '1.15.0',
     date: '2026-12-16',
