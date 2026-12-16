@@ -1,8 +1,17 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.14.2';
+export const VERSION = '1.15.0';
 
 export const CHANGES = [
+  {
+    v: '1.15.0',
+    date: '2026-12-16',
+    items: [
+      ['Nieuwe gym? Neem je workouts van een andere gym over, zodat je overal hetzelfde schema doet. Mist er een apparaat, dan kies je per gym een alternatief.', 'New gym? Bring along your workouts from another gym, so you follow the same schedule everywhere. Missing a machine? Pick an alternative per gym.'],
+      ['Gymbie kan je gym zelf kiezen als je er bent. Tik bij Profiel › Gyms op het speldje als je in je gym bent. Die locatie blijft op je telefoon.', 'Gymbie can pick your gym by itself when you’re there. Tap the pin in Profile › Gyms while you’re at your gym. That location stays on your phone.'],
+      ['Updates zijn betrouwbaarder: komt er iets niet goed binnen, dan houdt Gymbie de versie die werkt.', 'More reliable updates: if something doesn’t download properly, Gymbie keeps the version that works.'],
+    ],
+  },
   {
     v: '1.14.2',
     date: '2026-12-13',

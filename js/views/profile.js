@@ -13,6 +13,7 @@ import * as cloud from '../cloud.js';
 import * as push from '../push.js';
 import { isIOS, isAndroid } from '../device.js';
 import { showInstallRow } from '../install.js';
+import { geoOk, locOf, autoOn, forgetGym } from '../gymloc.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -351,11 +352,15 @@ A.bwDel = (el) => {
 registerView('gyms', () => `${navBar({ title: t('gyms'), right: `<button class="icon-btn accent" data-a="gymAdd" aria-label="${t('addGym')}">${icon('plus')}</button>` })}
   <div class="list-card">${S.gyms.map((g) => {
     const n = S.sessions.filter((s) => s.gymId === g.id && !s.imported).length;
-    return `<div class="list-row"><span class="lr-main">${esc(g.name)}<small>${t('nWorkoutsLogged', { n })}${S.settings.gymId === g.id ? ' · ' + t('current') : ''}</small></span>
+    const loc = geoOk() && locOf(g.id);
+    return `<div class="list-row"><span class="lr-main">${esc(g.name)}<small>${t('nWorkoutsLogged', { n })}${S.settings.gymId === g.id ? ' · ' + t('current') : ''}${loc ? ' · ' + t('locSet') : ''}</small></span>
+      ${geoOk() ? `<button class="icon-btn ${loc ? 'accent' : ''}" data-a="gymLoc" data-id="${g.id}" aria-label="${t('gymLocation')}">${icon('pin', 'sm')}</button>` : ''}
       <button class="icon-btn" data-a="gymEdit" data-id="${g.id}" aria-label="${t('edit')}">${icon('note', 'sm')}</button>
       <button class="icon-btn" data-a="gymDel" data-id="${g.id}" aria-label="${t('delete')}">${icon('trash', 'sm')}</button></div>`;
   }).join('') || `<p class="muted pad">${t('noGyms')}</p>`}</div>
-  <p class="hint">${t('gymsHint')}</p>`, { tab: 'profile' });
+  <p class="hint">${t('gymsHint')}</p>
+  ${geoOk() ? `<div class="list-card"><button class="list-row" data-a="gymAutoToggle">${icon('pin')}<span class="lr-main">${t('gymAuto')}<small>${t('gymAutoSub')}</small></span><span class="switch ${autoOn() ? 'on' : ''}"></span></button></div>
+  <p class="hint">${t('gymLocHint')}</p>` : ''}`, { tab: 'profile' });
 
 A.gymAdd = async () => {
   const name = await promptText({ title: t('addGym'), placeholder: t('gymNamePh') });
@@ -380,6 +385,7 @@ A.gymDel = async (el) => {
   const ok = await confirmDialog({ title: t('deleteGymQ'), text: g.name, ok: t('delete'), danger: true });
   if (!ok) return;
   S.gyms = S.gyms.filter((x) => x.id !== g.id);
+  forgetGym(g.id);
   if (S.settings.gymId === g.id) S.settings.gymId = S.gyms[0] ? S.gyms[0].id : null;
   persist('gyms', 'settings');
   render();

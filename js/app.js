@@ -7,6 +7,7 @@ import { initCloud, captureAuthLink } from './cloud.js';
 import { initMoveNotice } from './move.js';
 import { initInstall } from './install.js';
 import { initFeedback, feedbackNotice } from './feedback.js';
+import { initGymLoc } from './gymloc.js';
 import { ensurePush, listenForClicks } from './push.js';
 import { checkWhatsNew, watchUpdates } from './whatsnew.js';
 import './views/home.js';
@@ -93,6 +94,7 @@ async function init() {
   initInstall(feedbackNotice);
   initFeedback();
   initRouter();
+  initGymLoc();
   setInterval(tick, 1000);
   const local = ['localhost', '127.0.0.1', ''].includes(location.hostname);
   if ('serviceWorker' in navigator && !local) navigator.serviceWorker.register('sw.js').then(watchUpdates).catch(() => {});

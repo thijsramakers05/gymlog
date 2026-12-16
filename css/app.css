@@ -759,6 +759,10 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .pick-row.on .pick-check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .pick-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
 .pick-btns .btn { height: 52px; }
+/* 1.15.0: workouts van een andere gym overnemen */
+.empty-link { margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.take-over .toggle-row { margin-top: 12px; padding: 4px 4px 0; }
+.take-over .toggle-row small { margin-top: 2px; line-height: 1.35; }
 
 /* Naast elkaar */
 .duo-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; margin: 8px 0 14px; text-align: center; }

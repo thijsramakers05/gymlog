@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.14.2';
+const VERSION = 'gymlog-v1.15.0';
 const ASSETS = [
   './',
   'index.html',
@@ -29,6 +29,7 @@ const ASSETS = [
   'js/layers.js',
   'js/install.js',
   'js/feedback.js',
+  'js/gymloc.js',
   'js/views/colors.js',
   'js/views/food.js',
   'js/views/friends.js',
@@ -50,9 +51,26 @@ const ASSETS = [
   'icons/badge-96.png',
 ];
 
+// Een update alleen installeren als elk bestand compleet binnenkomt. Op 2026-12-13 leverde GitHub Pages
+// bestanden van 0 bytes (met status 200); dan blijft de werkende versie staan en probeert de telefoon het later opnieuw.
+async function fetchAll() {
+  const c = await caches.open(VERSION);
+  try {
+    await Promise.all(ASSETS.map(async (u) => {
+      const res = await fetch(new Request(u, { cache: 'reload' })); // altijd vers van de server
+      if (!res.ok) throw new Error(`${u}: ${res.status}`);
+      const body = await res.clone().arrayBuffer();
+      if (!body.byteLength) throw new Error(`${u}: leeg`);
+      await c.put(u, res);
+    }));
+  } catch (err) {
+    await caches.delete(VERSION); // geen halve cache laten staan
+    throw err;
+  }
+}
+
 self.addEventListener('install', (e) => {
-  // cache: 'reload' = altijd vers van de server, niet uit de HTTP-cache van de browser
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(fetchAll().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -68,7 +86,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) {
+      if (res.ok && res.headers.get('content-length') !== '0') { // nooit een leeg bestand bewaren
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));
       }

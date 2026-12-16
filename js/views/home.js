@@ -1,12 +1,13 @@
 // Startscherm: gym kiezen, workouts van die gym, starten.
 import { S, persist } from '../store.js';
-import { A, registerView, render, go } from '../core.js';
+import { A, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, relDay, uid, clone } from '../util.js';
 import { curGym, exName, resolveEx, tplLastDone, gymName } from '../logic.js';
 import { pickGym } from './shared.js';
 import { startWorkout } from './workout.js';
-import { actionSheet, choose, confirmDialog } from '../ui.js';
+import { actionSheet, choose, confirmDialog, openSheet, closeSheet, toast } from '../ui.js';
+import { markManual, offerSaveLoc } from '../gymloc.js';
 
 function tplCard(tpl, gid) {
   const names = tpl.items.map((it) => exName(resolveEx(tpl, it, gid)));
@@ -23,24 +24,139 @@ function tplCard(tpl, gid) {
   </div>`;
 }
 
+// Workouts die bij een andere gym horen (workouts voor "Alle gyms" staan al overal)
+const otherTpls = (gid) => S.templates.filter((x) => x.gymId && x.gymId !== gid);
+
+function emptyCard(other) {
+  if (!other) {
+    return `<div class="empty card">${icon('dumbbell', 'lg')}<h3>${t('noWorkoutsTitle')}</h3><p class="muted">${t('noWorkoutsText')}</p>
+      <div class="empty-btns"><button class="btn primary" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('importSchedule')}</button><button class="btn secondary" data-a="newTpl">${t('newWorkout')}</button></div></div>`;
+  }
+  return `<div class="empty card">${icon('dumbbell', 'lg')}<h3>${t('noWorkoutsTitle')}</h3><p class="muted">${t('noWorkoutsSame')}</p>
+    <div class="empty-btns"><button class="btn primary" data-a="takeOver">${icon('copy', 'sm')} ${t('takeOver')}</button><button class="btn secondary" data-a="newTpl">${t('newWorkout')}</button></div>
+    <button class="link small empty-link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('importSchedule')}</button></div>`;
+}
+
 registerView('home', () => {
   const gym = curGym();
   const gid = gym ? gym.id : null;
   const tpls = S.templates.filter((x) => !x.gymId || x.gymId === gid);
-  const other = S.templates.length - tpls.length;
+  const other = otherTpls(gid).length;
   return `<header class="big-head"><h1>${t('tabTraining')}</h1><button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
     <button class="gym-chip" data-a="homeGym">${icon('pin')}<span>${esc(gym ? gym.name : t('chooseGym'))}</span>${icon('chevD', 'sm')}</button>
     <button class="btn btn-block secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmpty')}</span></button>
     <div class="section-head"><h2>${t('workouts')}</h2>
       <div class="sh-actions"><button class="link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('import')}</button><button class="link" data-a="newTpl">${icon('plus', 'sm')} ${t('new')}</button></div></div>
-    ${tpls.length ? tpls.map((x) => tplCard(x, gid)).join('') : `<div class="empty card">${icon('dumbbell', 'lg')}<h3>${t('noWorkoutsTitle')}</h3><p class="muted">${t('noWorkoutsText')}</p>
-      <div class="empty-btns"><button class="btn primary" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('importSchedule')}</button><button class="btn secondary" data-a="newTpl">${t('newWorkout')}</button></div></div>`}
-    ${other ? `<p class="muted center small">${t('otherGymWorkouts', { n: other })}</p>` : ''}`;
+    ${tpls.length ? tpls.map((x) => tplCard(x, gid)).join('') : emptyCard(other && gid)}
+    ${other && tpls.length ? `<p class="muted center small">${t('otherGymWorkouts2', { n: other })} ${gid ? `<button class="link small" data-a="takeOver">${t('takeOverHere')}</button>` : ''}</p>` : ''}`;
 }, { tab: 'home' });
 
 A.homeGym = async () => {
-  const g = await pickGym({ current: S.settings.gymId });
-  if (g && g !== 'all') { S.settings.gymId = g; persist('settings'); render(); }
+  const before = S.gyms.length;
+  const prev = S.settings.gymId;
+  const g = await pickGym({ current: prev });
+  if (!g || g === 'all') return;
+  if (g !== prev) markManual();
+  S.settings.gymId = g;
+  persist('settings');
+  render();
+  // Nieuwe gym: meteen vragen wat je daar gaat doen
+  if (S.gyms.length > before && otherTpls(g).length) newGymChoice(g, prev);
+};
+
+async function newGymChoice(gid, from) {
+  const fromHas = from && S.templates.some((x) => x.gymId === from);
+  const v = await choose({
+    title: t('newGymQ', { gym: gymName(gid) }),
+    text: t('newGymText'),
+    options: [
+      { label: fromHas ? t('takeOverFrom', { gym: gymName(from) }) : t('takeOverOther'), value: 'take', primary: true },
+      { label: t('newWorkout'), value: 'new' },
+      { label: t('importSchedule'), value: 'import' },
+      { label: t('later'), value: null },
+    ],
+  });
+  if (v === 'take') takeOverSheet(gid, from);
+  else if (v === 'new') A.newTpl();
+  else if (v === 'import') go('import');
+}
+
+// ---------- Workouts van een andere gym overnemen ----------
+// Samen (standaard): de workout gaat naar "Alle gyms", één schema voor overal.
+// Kopie: een eigen workout voor deze gym. In beide gevallen neemt de nieuwe gym het gekozen materiaal over.
+let take = null;
+
+function takeHint() {
+  return take.copy ? t('takeCopyHint', { gym: gymName(take.gid) }) : t('takeShareHint');
+}
+
+// De gym waarvan je het laatst een workout deed (of anders de eerste met workouts)
+function recentGym(list) {
+  let best = null;
+  let when = -1;
+  list.forEach((x) => { const d = tplLastDone(x.id) || 0; if (d > when) { when = d; best = x.gymId; } });
+  return best;
+}
+
+function takeOverSheet(gid, from) {
+  const list = otherTpls(gid);
+  if (!list.length) return;
+  if (!from || !list.some((x) => x.gymId === from)) from = recentGym(list);
+  // Bovenaan (en aangevinkt) de workouts van de gym waar je net was; anders alles
+  const fromList = list.filter((x) => x.gymId === from);
+  const pre = fromList.length ? fromList : list;
+  const order = [...new Set([from, ...S.gyms.map((g) => g.id)])];
+  list.sort((a, b) => order.indexOf(a.gymId) - order.indexOf(b.gymId));
+  take = { gid, sel: new Set(pre.map((x) => x.id)), copy: false };
+  const html = `<div class="as-title">${esc(t('takeTitle', { gym: gymName(gid) }))}<small>${t('takeSub')}</small></div>
+    <div class="pick-list">${list.map((x) => `<button class="pick-row ${take.sel.has(x.id) ? 'on' : ''}" data-a="takeToggle" data-id="${x.id}"><span class="lr-main">${esc(x.name)}<small>${esc(gymName(x.gymId))} · ${t('nExercises', { n: x.items.length })}</small></span><span class="pick-check">${icon('check', 'sm')}</span></button>`).join('')}</div>
+    <label class="toggle-row take-copy"><span>${t('takeCopy')}<small data-take-hint>${esc(takeHint())}</small></span><input type="checkbox" data-ch="takeCopy"></label>
+    <div class="pick-btns"><button class="btn secondary" data-a="closeSheet">${t('cancel')}</button><button class="btn primary" data-a="takeDone">${t('add')}</button></div>`;
+  openSheet(html, { cls: 'as take-over', onClose: () => { take = null; } });
+}
+
+A.takeOver = () => takeOverSheet(S.settings.gymId, null);
+A.takeToggle = (el) => {
+  if (!take) return;
+  const id = el.dataset.id;
+  if (take.sel.has(id)) take.sel.delete(id); else take.sel.add(id);
+  el.classList.toggle('on', take.sel.has(id));
+};
+CH.takeCopy = (el) => {
+  if (!take) return;
+  take.copy = el.checked;
+  const h = document.querySelector('[data-take-hint]');
+  if (h) h.textContent = takeHint();
+};
+
+const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+// Het materiaal dat het schema voor de oude gym onthield, ook voor de nieuwe gym gebruiken
+function carryEquip(it, from, to) {
+  if (has(it.equips, from) && !has(it.equips, to)) it.equips = { ...it.equips, [to]: it.equips[from] };
+}
+
+A.takeDone = () => {
+  if (!take) return;
+  const picked = S.templates.filter((x) => take.sel.has(x.id) && x.gymId && x.gymId !== take.gid);
+  if (!picked.length) { toast(t('takeNone')); return; }
+  const { gid, copy } = take;
+  picked.forEach((tpl) => {
+    const from = tpl.gymId;
+    if (copy) {
+      const c = clone(tpl);
+      c.id = uid();
+      c.gymId = gid;
+      c.items.forEach((it) => { it.id = uid(); carryEquip(it, from, gid); });
+      S.templates.splice(S.templates.indexOf(tpl) + 1, 0, c);
+    } else {
+      tpl.gymId = null;
+      tpl.items.forEach((it) => carryEquip(it, from, gid));
+    }
+  });
+  persist('templates');
+  closeSheet();
+  render();
+  toast(t(copy ? 'takeCopied' : 'takeShared', { n: picked.length }), 'check');
 };
 
 export async function beginWorkout(tpl) {
@@ -62,6 +178,8 @@ export async function beginWorkout(tpl) {
     persist('settings');
   }
   startWorkout(tpl);
+  // Eén keer per gym: "Gym onthouden?" (dan kiest Gymbie hem voortaan zelf als je er bent)
+  setTimeout(() => { offerSaveLoc().catch(() => {}); }, 700);
 }
 
 A.startEmpty = () => beginWorkout(null);
