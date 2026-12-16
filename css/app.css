@@ -1213,6 +1213,19 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .rt-step b { font-size: 14px; font-variant-numeric: tabular-nums; min-width: 78px; text-align: center; white-space: nowrap; }
 .rt-step .icon-btn { width: 34px; height: 34px; background: var(--surface-2); border-radius: 10px; }
 .rt-step .icon-btn:disabled { opacity: 0.35; }
+/* Keuzedag: "Chest of Back of Hardlopen" (1.18.0) */
+.rt-of { font-size: 12.5px; font-weight: 600; color: var(--text-3); align-self: center; }
+.rt-andor-w { flex-basis: 100%; }
+.seg.andor { display: inline-flex; margin: 2px 0 0; border-radius: 8px; }
+.seg.andor button { flex: none; height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; }
+.plan-edit .seg.andor { display: flex; margin: 8px 0 2px; border-radius: 10px; }
+.plan-edit .seg.andor button { flex: 1; height: 32px; font-size: 14px; border-radius: 8px; }
+.pe-hint { margin: 6px 2px 0; }
+.pdp-or { display: flex; align-items: center; gap: 6px; padding: 8px 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.pdp-or .ic { width: 14px; height: 14px; color: var(--accent-text); flex: none; }
+.pdp-row + .pdp-or { border-top: 0.5px solid var(--line); margin-top: 0; }
+.pdp-row.or { padding-left: 12px; box-shadow: inset 2px 0 0 var(--accent-soft); }
+.pdp-or + .pdp-row.or { border-top: 0; }
 .rt-len { display: flex; gap: 10px; justify-content: center; margin: 2px 0 6px; }
 .rt-len .btn { gap: 4px; }
 .pe-list { margin: 6px 0 4px; background: var(--surface-2); border-radius: 12px; overflow: hidden; }

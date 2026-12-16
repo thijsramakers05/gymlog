@@ -7,7 +7,7 @@ import { gymName } from '../logic.js';
 import {
   SPORTS, isCardio, sportOf, sportName, dayKey, weekDays, activeRoutine, routineById, newRoutine, setActive, deleteRoutine,
   setMode, setCycleLen, cycleDay, planFor, setDay, resetDay, moveDay, swapDays, hasPlanning, dayInfo, itemName, itemIcon, itemTpl,
-  setOptTarget, routineOptGroups,
+  setOptTarget, routineOptGroups, dayUnits, unitText, unitIcon, groupText, planText,
 } from '../plan.js';
 import { navBar, notFound } from './shared.js';
 import { actionSheet, confirmDialog, promptText, openSheet, updateSheet, toast } from '../ui.js';
@@ -31,10 +31,8 @@ export async function pickPlanItem() {
   return { t: 'cardio', sport: id, ...(label ? { label: label.slice(0, 40) } : {}) };
 }
 
-// "Wielrennen of rust" bij een optioneel onderdeel
-const planLabel = (it) => (it.opt ? t('planOrRest', { name: itemName(it) }) : itemName(it));
-// Naam van een optionele groep: bij cardio de sport (alle ritten tellen mee, ook met een ander doel)
-const groupName = (it) => (it.t === 'tpl' ? itemName(it) : sportName(it.sport));
+// "Wielrennen of rust" bij een los item; "Chest of Back" bij een keuze (zie unitText)
+const planLabel = (it) => unitText({ choice: false, it, opt: !!it.opt });
 const perText = (g) => t(g.per === 'cycle' ? 'planPerCycle' : 'planPerWeek');
 const wdName = (ts) => t('weekdaysLong').split(',')[(new Date(ts).getDay() + 6) % 7];
 
@@ -52,9 +50,11 @@ function weekLabel(ws) {
 function dayCell(d, wd) {
   let ic; let lbl;
   if (d.items.length) {
-    const first = d.items[0].it;
-    ic = icon(itemIcon(first), 'sm');
-    lbl = itemName(first) + (d.items.length > 1 ? ` +${d.items.length - 1}` : '');
+    const u = d.items[0];
+    // Keuze: wat je deed, of de enige optie die over is; anders "Keuze"
+    const show = u.s || !u.choice ? u.it : u.left.length === 1 ? u.left[0].it : null;
+    ic = icon(show ? itemIcon(show) : 'split', 'sm');
+    lbl = (show ? itemName(show) : t('planChoice')) + (d.items.length > 1 ? ` +${d.items.length - 1}` : '');
   } else if (d.extra.length) {
     const s = d.extra[0];
     ic = icon(isCardio(s) ? sportOf(s) : 'dumbbell', 'sm');
@@ -75,31 +75,48 @@ function itemSub(it) {
   return it.label ? sportName(it.sport) : '';
 }
 
+// Knop bij een nog te doen item: vandaag Start (workout), cardio vandaag of eerder Loggen
+function itemBtn(d, it, i) {
+  if (it.t === 'tpl' && d.isToday) return `<button class="btn small primary" data-a="planStart" data-id="${it.id}">${icon('play', 'sm')}<span>${t('start')}</span></button>`;
+  if (it.t === 'cardio' && !d.future) return `<button class="btn small ${d.isToday ? 'primary' : 'secondary'}" data-a="planLog" data-k="${d.key}" data-i="${i}" data-s="${it.sport}">${icon('plus', 'sm')}<span>${t('cdLogBtn')}</span></button>`;
+  return '';
+}
+const doneRow = (it, s) => `<button class="pdp-row done" data-a="openSession" data-id="${s.id}">${icon(itemIcon(it))}<span class="lr-main"><span>${esc(itemName(it))}</span><small>${t('planDone')}${s.name && s.name !== itemName(it) ? ' · ' + esc(s.name) : ''}</small></span>${icon('check', 'sm pdp-ok')}</button>`;
+const optCount = (g) => t('planOptLeft', { done: g.hits.length, n: g.n, per: perText(g) });
+
+function unitRows(d, u) {
+  if (u.s) return [doneRow(u.it, u.s)];
+  const missed = d.past && !d.pre && !u.opt;
+  if (u.choice) {
+    // Voorbij: één regel voor de hele keuze
+    if (d.past) return [`<div class="pdp-row${missed ? ' missed' : ''}">${icon('split')}<span class="lr-main"><span>${esc(unitText(u))}</span>${missed ? `<small>${t('planMissed')}</small>` : ''}</span></div>`];
+    const head = `<div class="pdp-or">${icon('split', 'xs')}<span>${u.opt ? t('planPickOneOpt') : t('planPickOne')}${u.opt && u.g ? ' · ' + esc(t('planOptCount', { done: u.g.hits.length, n: u.g.n, per: perText(u.g) })) : ''}</span></div>`;
+    const opts = u.left.map((o) => {
+      const sub = itemSub(o.it);
+      return `<div class="pdp-row or">${icon(itemIcon(o.it))}<span class="lr-main"><span>${esc(itemName(o.it))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${itemBtn(d, o.it, o.i)}</div>`;
+    });
+    const gone = u.gone.map((o) => `<div class="pdp-row or skip">${icon(itemIcon(o.it))}<span class="lr-main"><span>${esc(itemName(o.it))}</span><small>${esc(t('planChoiceDone', { day: wdName(o.when) }))}</small></span></div>`);
+    return [head, ...opts, ...gone];
+  }
+  let sub = itemSub(u.it);
+  if (u.opt && u.g) sub = optCount(u.g) + (sub ? ' · ' + sub : '');
+  return [`<div class="pdp-row${missed ? ' missed' : ''}${u.opt ? ' opt' : ''}">${icon(itemIcon(u.it))}<span class="lr-main"><span>${esc(unitText(u))}</span>${missed ? `<small>${t('planMissed')}${sub ? ' · ' + esc(sub) : ''}</small>` : sub ? `<small>${esc(sub)}</small>` : ''}</span>${itemBtn(d, u.it, u.i)}</div>`];
+}
+
 function dayPanel(d) {
   const today = startOfDay(Date.now());
   const title = d.isToday ? t('todayCap') : d.ts === addDays(today, 1) ? t('tomorrowCap') : fmtDateLong(d.ts);
-  const rows = d.items.map(({ it, s, i, opt, g }) => {
-    const ic = icon(itemIcon(it));
-    if (s) {
-      return `<button class="pdp-row done" data-a="openSession" data-id="${s.id}">${ic}<span class="lr-main"><span>${esc(itemName(it))}</span><small>${t('planDone')}${s.name && s.name !== itemName(it) ? ' · ' + esc(s.name) : ''}</small></span>${icon('check', 'sm pdp-ok')}</button>`;
-    }
-    let sub = itemSub(it);
-    if (opt && g) sub = t('planOptLeft', { done: g.hits.length, n: g.n, per: perText(g) }) + (sub ? ' · ' + sub : '');
-    let btn = '';
-    if (it.t === 'tpl' && d.isToday) btn = `<button class="btn small primary" data-a="planStart" data-id="${it.id}">${icon('play', 'sm')}<span>${t('start')}</span></button>`;
-    else if (it.t === 'cardio' && !d.future) btn = `<button class="btn small ${d.isToday ? 'primary' : 'secondary'}" data-a="planLog" data-k="${d.key}" data-i="${i}" data-s="${it.sport}">${icon('plus', 'sm')}<span>${t('cdLogBtn')}</span></button>`;
-    const missed = d.past && !d.pre && !opt;
-    return `<div class="pdp-row${missed ? ' missed' : ''}${opt ? ' opt' : ''}">${ic}<span class="lr-main"><span>${esc(planLabel(it))}</span>${missed ? `<small>${t('planMissed')}${sub ? ' · ' + esc(sub) : ''}</small>` : sub ? `<small>${esc(sub)}</small>` : ''}</span>${btn}</div>`;
-  });
+  const rows = d.items.flatMap((u) => unitRows(d, u));
   d.extra.forEach((s) => {
     rows.push(`<button class="pdp-row done" data-a="openSession" data-id="${s.id}">${icon(isCardio(s) ? sportOf(s) : 'dumbbell')}<span class="lr-main"><span>${esc(s.name)}</span><small>${d.items.length ? t('planExtra') : t('planDone')}</small></span>${icon('check', 'sm pdp-ok')}</button>`);
   });
   if (!rows.length) rows.push(`<div class="pdp-row rest">${icon('moon')}<span class="lr-main"><span>${t('planRestDay')}</span></span>${d.past ? '' : `<button class="btn small secondary" data-a="planEditDay" data-ts="${d.ts}">${icon('plus', 'sm')}<span>${t('add')}</span></button>`}</div>`);
-  // Optionele trainingen die vervallen zijn (al vaak genoeg gedaan, of de dag is voorbij)
-  d.skipped.forEach(({ it, g, why }) => {
+  // Optionele onderdelen die vervallen zijn (al vaak genoeg gedaan, of de dag is voorbij)
+  d.skipped.forEach((u) => {
+    const { g, why } = u;
     const txt = why === 'past' ? t('planOptSkipped')
       : g.n === 1 ? t('planOptDoneOn', { day: wdName(g.hits[0]) }) : t('planOptReached', { n: g.n, per: perText(g) });
-    rows.push(`<div class="pdp-row skip">${icon(itemIcon(it))}<span class="lr-main"><span>${esc(planLabel(it))}</span><small>${esc(txt)}</small></span></div>`);
+    rows.push(`<div class="pdp-row skip">${icon(unitIcon(u))}<span class="lr-main"><span>${esc(unitText(u))}</span><small>${esc(txt)}</small></span></div>`);
   });
   return `<div class="pdp">
     <div class="pdp-head"><b class="cap-first">${esc(title)}</b>${d.custom ? `<span class="pdp-tag">${t('planCustom')}</span>` : ''}<button class="icon-btn" data-a="planDayMenu" data-ts="${d.ts}" aria-label="${t('more')}">${icon('more')}</button></div>
@@ -167,10 +184,10 @@ async function swapPick(ts) {
   const today = startOfDay(Date.now());
   const opts = weekDays(ws).map((x, i) => ({ x, i })).filter(({ x }) => startOfDay(x) !== startOfDay(ts) && startOfDay(x) >= today).map(({ x, i }) => {
     const items = planFor(x).items;
-    return { label: wd[i], value: startOfDay(x), icon: items.length ? itemIcon(items[0]) : 'moon', sub: items.length ? items.map(planLabel).join(', ') : t('rest') };
+    return { label: wd[i], value: startOfDay(x), icon: items.length ? (isOrDay(items) ? 'split' : itemIcon(items[0])) : 'moon', sub: items.length ? planText(items) : t('rest') };
   });
   if (!opts.length) return;
-  const v = await actionSheet({ title: t('planSwapTitle'), sub: planFor(ts).items.map(planLabel).join(', ') || t('rest'), options: opts });
+  const v = await actionSheet({ title: t('planSwapTitle'), sub: planText(planFor(ts).items) || t('rest'), options: opts });
   if (v == null) return;
   await swapDays(ts, v);
   sel = v;
@@ -178,13 +195,38 @@ async function swapPick(ts) {
   toast(t('planSwapped'), 'check');
 }
 
+// ---------- Alles doen of één kiezen ----------
+// Een dag met twee of meer items met or: true is een keuze ("Chest of Back of Hardlopen").
+const isOrDay = (items) => items.filter((it) => it.or).length > 1;
+const without = (it, k) => { const o = { ...it }; delete o[k]; return o; };
+// Alle items van een dag op "één kiezen" of "alles doen" zetten. "Rust mag ook" geldt dan voor de hele keuze.
+function setAndOr(items, m) {
+  if (m !== 'or') return items.map((it) => without(it, 'or'));
+  const opt = items.some((it) => it.opt);
+  return items.map((it) => (opt ? { ...it, or: true, opt: true } : without({ ...it, or: true }, 'opt')));
+}
+// Na weghalen: een keuze met nog maar één optie is gewoon een los item
+const tidy = (items) => (items.filter((it) => it.or).length === 1 ? items.map((it) => without(it, 'or')) : items);
+// Iets toevoegen aan een keuzedag: het doet mee in de keuze
+function joinDay(items, it) {
+  if (isOrDay(items)) {
+    it.or = true;
+    if (items.some((x) => x.or && x.opt)) it.opt = true;
+  }
+  return [...items, it];
+}
+const andOrSeg = (a, attrs, or) => `<div class="seg andor">${[['and', t('planAndAll')], ['or', t('planAndOne')]].map(([m, l]) => `<button class="${(m === 'or') === or ? 'on' : ''}" data-a="${a}" ${attrs} data-m="${m}">${l}</button>`).join('')}</div>`;
+
 // ---------- Eén dag aanpassen (sheet) ----------
 let edTs = null;
 function dayEditHTML() {
   const { items } = planFor(edTs);
+  const or = isOrDay(items);
   return `<div class="as-title cap-first">${esc(fmtDateLong(edTs))}<small>${t('planEditSub')}</small></div>
-    <div class="pe-list">${items.length ? items.map((it, i) => `<div class="pe-row">${icon(itemIcon(it))}<span class="lr-main"><span>${esc(planLabel(it))}</span>${it.t === 'cardio' && it.label ? `<small>${esc(sportName(it.sport))}</small>` : ''}</span><button class="icon-btn" data-a="peDel" data-i="${i}" aria-label="${t('delete')}">${icon('x', 'sm')}</button></div>`).join('')
+    ${items.length > 1 ? andOrSeg('peMode', '', or) : ''}
+    <div class="pe-list">${items.length ? items.map((it, i) => `<div class="pe-row">${icon(itemIcon(it))}<span class="lr-main"><span>${esc(or ? itemName(it) : planLabel(it))}</span>${it.t === 'cardio' && it.label ? `<small>${esc(sportName(it.sport))}</small>` : ''}</span><button class="icon-btn" data-a="peDel" data-i="${i}" aria-label="${t('delete')}">${icon('x', 'sm')}</button></div>`).join('')
       : `<div class="pe-row rest">${icon('moon')}<span class="lr-main"><span>${t('planRestDay')}</span></span></div>`}</div>
+    ${or ? `<p class="hint pe-hint">${esc(t('planPickOne') + ': ' + planText(items))}</p>` : ''}
     <div class="pick-btns"><button class="btn secondary" data-a="peAdd">${icon('plus', 'sm')}<span>${t('add')}</span></button><button class="btn primary" data-a="closeSheet">${t('done')}</button></div>`;
 }
 function editDay(ts) {
@@ -196,7 +238,7 @@ A.peDel = async (el) => {
   if (edTs == null) return;
   const items = planFor(edTs).items.slice();
   items.splice(+el.dataset.i, 1);
-  await setDay(edTs, items);
+  await setDay(edTs, tidy(items));
   updateSheet(dayEditHTML());
 };
 A.peAdd = async () => {
@@ -204,7 +246,12 @@ A.peAdd = async () => {
   const ts = edTs;
   const it = await pickPlanItem();
   if (!it || edTs !== ts) return;
-  await setDay(ts, [...planFor(ts).items, it]);
+  await setDay(ts, joinDay(planFor(ts).items, it));
+  updateSheet(dayEditHTML());
+};
+A.peMode = async (el) => {
+  if (edTs == null) return;
+  await setDay(edTs, setAndOr(planFor(edTs).items, el.dataset.m));
   updateSheet(dayEditHTML());
 };
 
@@ -214,7 +261,7 @@ function routineSummary(r) {
   const parts = r.days.map((items, i) => {
     const ok = items.filter((it) => it.t !== 'tpl' || itemTpl(it));
     const lbl = r.mode === 'week' ? wd[i] : String(i + 1);
-    return ok.length ? `${lbl} ${ok.map(planLabel).join(' + ')}` : r.mode === 'cycle' ? `${lbl} ${t('rest').toLowerCase()}` : '';
+    return ok.length ? `${lbl} ${planText(ok, ' + ')}` : r.mode === 'cycle' ? `${lbl} ${t('rest').toLowerCase()}` : '';
   }).filter(Boolean);
   const head = r.mode === 'cycle' ? t('planCycleOf', { n: r.days.length }) : t('planModeWeek');
   return parts.length ? `${head} · ${parts.join(' · ')}` : `${head} · ${t('planEmpty')}`;
@@ -251,8 +298,15 @@ registerView('routine', (id) => {
   const rows = r.days.map((items, i) => {
     const lbl = r.mode === 'week' ? wdLong[i] : t('planDayN', { n: i + 1 });
     const shown = items.map((it, j) => ({ it, j })).filter(({ it }) => it.t !== 'tpl' || itemTpl(it));
+    const or = isOrDay(shown.map((x) => x.it));
+    const chip = ({ it, j }) => `<button class="rt-chip ${it.t}${it.opt ? ' opt' : ''}" data-a="rtChip" data-id="${r.id}" data-i="${i}" data-j="${j}">${icon(itemIcon(it), 'xs')}<span>${esc(itemName(it))}</span>${it.opt && !or ? `<small>${t('planOrRestShort')}</small>` : ''}</button>`;
+    const sep = `<span class="rt-of">${t('planOr')}</span>`;
+    // Keuzedag: chips met "of" ertussen (en "of rust" als rust ook mag)
+    const chips = or
+      ? shown.map(chip).join(sep) + (shown.some((x) => x.it.opt) ? `${sep}<span class="rt-of">${t('rest').toLowerCase()}</span>` : '')
+      : shown.map(chip).join('');
     return `<div class="rt-day${i === todayIdx ? ' today' : ''}"><div class="rt-dl"><span class="cap-first">${esc(lbl)}</span>${i === todayIdx ? `<small>${t('today')}</small>` : ''}</div>
-      <div class="rt-items">${shown.length ? shown.map(({ it, j }) => `<button class="rt-chip ${it.t}${it.opt ? ' opt' : ''}" data-a="rtChip" data-id="${r.id}" data-i="${i}" data-j="${j}">${icon(itemIcon(it), 'xs')}<span>${esc(itemName(it))}</span>${it.opt ? `<small>${t('planOrRestShort')}</small>` : ''}</button>`).join('') : `<span class="rt-rest">${icon('moon', 'xs')} ${t('rest')}</span>`}</div>
+      <div class="rt-items">${shown.length ? chips : `<span class="rt-rest">${icon('moon', 'xs')} ${t('rest')}</span>`}${shown.length > 1 ? `<div class="rt-andor-w">${andOrSeg('rtAndOr', `data-id="${r.id}" data-i="${i}"`, or)}</div>` : ''}</div>
       <button class="icon-btn accent rt-add" data-a="rtAdd" data-id="${r.id}" data-i="${i}" aria-label="${t('add')}">${icon('plus', 'sm')}</button></div>`;
   });
   // Optionele trainingen: hoe vaak per week (of per ronde)
@@ -260,7 +314,7 @@ registerView('routine', (id) => {
   const dayLbl = (i) => (r.mode === 'week' ? wdShort[i] : t('planDayN', { n: i + 1 }));
   const groups = routineOptGroups(r);
   const goals = groups.length ? `<div class="section-head"><h2>${t('planOptGoals')}</h2></div>
-    <div class="list-card rt-goals">${groups.map((g) => `<div class="rt-goal">${icon(itemIcon(g.it))}<span class="lr-main"><span>${esc(groupName(g.it))}</span><small>${esc(t('planOrRestShort') + ' · ' + g.days.map(dayLbl).join(', '))}</small></span>
+    <div class="list-card rt-goals">${groups.map((g) => `<div class="rt-goal">${icon(unitIcon(g.u))}<span class="lr-main"><span>${esc(groupText(g.u))}</span><small>${esc(t('planOrRestShort') + ' · ' + g.days.map(dayLbl).join(', '))}</small></span>
       <div class="rt-step"><button class="icon-btn" data-a="rtOptN" data-id="${r.id}" data-k="${esc(g.key)}" data-d="-1" ${g.n <= 1 ? 'disabled' : ''} aria-label="−1">${icon('minus', 'sm')}</button><b>${t(r.mode === 'cycle' ? 'planOptPerCycle' : 'planOptPerWeek', { n: g.n })}</b><button class="icon-btn" data-a="rtOptN" data-id="${r.id}" data-k="${esc(g.key)}" data-d="1" ${g.n >= g.days.length ? 'disabled' : ''} aria-label="+1">${icon('plus', 'sm')}</button></div></div>`).join('')}</div>
     <p class="hint">${t('planOptHint')}</p>` : '';
   return `${navBar({ title: r.name, backTo: 'plan', right: `<button class="icon-btn" data-a="rtMenu" data-id="${r.id}" aria-label="${t('more')}">${icon('more')}</button>` })}
@@ -323,7 +377,15 @@ A.rtAdd = async (el) => {
   const i = +el.dataset.i;
   const it = await pickPlanItem();
   if (!it || !r.days[i]) return;
-  r.days[i].push(it);
+  r.days[i] = joinDay(r.days[i], it);
+  persist('routines');
+  render();
+};
+A.rtAndOr = (el) => {
+  const r = rt(el);
+  const i = +el.dataset.i;
+  if (!r || !r.days[i]) return;
+  r.days[i] = setAndOr(r.days[i], el.dataset.m);
   persist('routines');
   render();
 };
@@ -334,19 +396,29 @@ A.rtChip = async (el) => {
   const j = +el.dataset.j;
   const it = r.days[i] && r.days[i][j];
   if (!it) return;
-  const opts = [it.opt
-    ? { label: t('planMakeFixed'), value: 'opt', icon: 'check', sub: t('planMakeFixedSub') }
-    : { label: t('planMakeOpt'), value: 'opt', icon: 'moon', sub: t('planMakeOptSub') }];
+  // Op een keuzedag geldt "rust mag ook" voor de hele keuze
+  const or = it.or && isOrDay(r.days[i]);
+  const choice = or ? dayUnits(r.days[i]).find((u) => u.choice) : null;
+  const opts = [or
+    ? (it.opt
+      ? { label: t('planChoiceRestOff'), value: 'opt', icon: 'check', sub: t('planChoiceRestOffSub') }
+      : { label: t('planChoiceRestOn'), value: 'opt', icon: 'moon', sub: t('planChoiceRestOnSub', { text: unitText({ ...choice, opt: true }) }) })
+    : it.opt
+      ? { label: t('planMakeFixed'), value: 'opt', icon: 'check', sub: t('planMakeFixedSub') }
+      : { label: t('planMakeOpt'), value: 'opt', icon: 'moon', sub: t('planMakeOptSub') }];
   if (it.t === 'tpl') opts.push({ label: t('planOpenWorkout'), value: 'open', icon: 'dumbbell' });
   else opts.push({ label: t('planGoalEdit'), value: 'goal', icon: 'note', sub: it.label || '' });
   opts.push({ label: t('planRemoveItem'), value: 'del', icon: 'trash', danger: true });
-  const v = await actionSheet({ title: planLabel(it), options: opts });
+  const v = await actionSheet({ title: or ? itemName(it) : planLabel(it), options: opts });
   if (v === 'opt') {
-    if (it.opt) delete it.opt;
-    else it.opt = true;
+    const on = !it.opt;
+    const name = or ? unitText({ ...choice, opt: false }) : itemName(it);
+    if (or) r.days[i] = r.days[i].map((x) => (!x.or ? x : on ? { ...x, opt: true } : without(x, 'opt')));
+    else if (on) it.opt = true;
+    else delete it.opt;
     persist('routines');
     render();
-    toast(it.opt ? t('planOptOn', { name: itemName(it) }) : t('planOptOff', { name: itemName(it) }), 'check');
+    toast(on ? t('planOptOn', { name }) : t('planOptOff', { name }), 'check');
   } else if (v === 'open') go('tpl/' + it.id);
   else if (v === 'goal') {
     const label = await promptText({ title: sportName(it.sport), text: t('planGoalText'), value: it.label || '', placeholder: t('planGoalPh_' + it.sport), ok: t('save') });
@@ -356,6 +428,7 @@ A.rtChip = async (el) => {
     render();
   } else if (v === 'del') {
     r.days[i].splice(j, 1);
+    r.days[i] = tidy(r.days[i]);
     persist('routines');
     render();
   }

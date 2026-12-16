@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.17.0';
+export const VERSION = '1.18.0';
 
 export const CHANGES = [
+  {
+    v: '1.18.0',
+    date: '2026-12-16',
+    go: { to: 'plan', label: ['Naar je routine', 'Go to your routine'] },
+    items: [
+      ['Keuzedagen: zet meerdere trainingen op een dag en kies "Eén kiezen". Dan staat er bijvoorbeeld "Chest of Back of Hardlopen", en één ervan doen is genoeg.', 'Choice days: put several sessions on a day and pick "Pick one". Then it says e.g. "Chest or Back or Running", and doing one of them is enough.'],
+      ['Wat je die week al gedaan hebt, verdwijnt vanzelf uit de keuze op andere dagen. Chest op maandag gedaan? Dan staat er donderdag alleen nog Back.', 'What you already did that week disappears from the choice on other days. Did Chest on Monday? Then Thursday only shows Back.'],
+      ['Mag rust ook? Zet "Rust mag ook" aan, dan wordt het "Chest of Back of rust".', 'Is rest fine too? Turn on "Rest is fine too" and it becomes "Chest or Back or rest".'],
+    ],
+  },
   {
     v: '1.17.0',
     date: '2026-12-16',

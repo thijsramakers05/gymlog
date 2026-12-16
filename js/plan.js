@@ -1,7 +1,8 @@
 // Planning en cardio.
 // Routine = vast weekschema (ma–zo) of een cyclus (bijv. Push–Pull–Legs–Rust die steeds herhaalt).
 // Eén routine is actief. Losse dagen kun je aanpassen zonder de routine te veranderen (S.planDays).
-// Plan-item: { t: 'tpl', id } (een workout) of { t: 'cardio', sport, label? }, met opt: true = "of rust". Lege dag = rust.
+// Plan-item: { t: 'tpl', id } (een workout) of { t: 'cardio', sport, label? }. opt: true = "of rust";
+// or: true = keuze (alle or-items van een dag samen: één ervan doen). Lege dag = rust.
 // Cardio wordt opgeslagen als gewone sessie met kind 'cardio' (zonder oefeningen), zodat historie,
 // vrienden, kudos en de voedingsdoelen er vanzelf mee werken.
 import { S, persist } from './store.js';
@@ -103,6 +104,7 @@ const valid = (items) => (items || []).filter((it) => (it.t === 'tpl' ? !!tplOf(
 const norm = (it) => {
   const o = it.t === 'tpl' ? { t: 'tpl', id: it.id } : { t: 'cardio', sport: SPORTS.includes(it.sport) ? it.sport : 'run', ...(it.label ? { label: it.label } : {}) };
   if (it.opt) o.opt = true;
+  if (it.or) o.or = true;
   return o;
 };
 const same = (a, b) => JSON.stringify(a.map(norm)) === JSON.stringify(b.map(norm));
@@ -161,12 +163,45 @@ const exact = (it, s) => (it.t === 'tpl' ? !isCardio(s) && s.templateId === it.i
 // Een andere krachttraining telt ook voor een geplande workout (bijv. een lege workout gestart)
 const loose = (it, s) => it.t === 'tpl' && !isCardio(s);
 
+// ---------- Onderdelen van een dag ----------
+// Elk vast item is een los onderdeel. Alle items met or: true samen vormen één keuze
+// ("Chest of Back of Hardlopen": één ervan doen is genoeg). Een keuze met één optie is gewoon een los onderdeel.
+// Onderdeel: { choice, it, i (plek in planFor), opts: [{ it, i }] (bij een keuze), opt (rust mag ook), key }
+export const optKey = (it) => (it.t === 'tpl' ? 'tpl:' + it.id : 'cardio:' + it.sport);
+const choiceKey = (opts) => 'or:' + [...new Set(opts.map((o) => optKey(o.it)))].sort().join('|');
+export function dayUnits(items) {
+  const list = items.map((it, i) => ({ it, i }));
+  const ors = list.filter((x) => x.it.or);
+  const units = [];
+  let placed = false;
+  for (const x of list) {
+    if (x.it.or && ors.length > 1) {
+      if (placed) continue;
+      placed = true;
+      units.push({ choice: true, it: ors[0].it, i: ors[0].i, opts: ors, opt: ors.some((o) => o.it.opt), key: choiceKey(ors) });
+    } else units.push({ choice: false, it: x.it, i: x.i, opt: !!x.it.opt, key: optKey(x.it) });
+  }
+  return units;
+}
+// Tekst van een onderdeel: "Push", "Wielrennen of rust", "Chest of Back of Hardlopen"
+export function unitText(u) {
+  const names = u.choice ? u.opts.map((o) => itemName(o.it)) : [itemName(u.it)];
+  if (u.opt) names.push(t('rest').toLowerCase());
+  return names.join(` ${t('planOr')} `);
+}
+// Naam van een optionele groep: bij cardio de sport (alle ritten tellen mee, ook met een ander doel)
+const groupItemName = (it) => (it.t === 'tpl' ? itemName(it) : sportName(it.sport));
+export const groupText = (u) => (u.choice ? u.opts.map((o) => groupItemName(o.it)).join(` ${t('planOr')} `) : groupItemName(u.it));
+export const unitIcon = (u) => (u.choice ? 'split' : itemIcon(u.it));
+// Hele dag als tekst
+export const planText = (items, sep = ', ') => dayUnits(items).map(unitText).join(sep);
+
 // ---------- Optioneel ("Wielrennen of rust") ----------
-// Dezelfde optionele training op meerdere dagen is samen één doel per week (bij een cyclus: per ronde),
+// Hetzelfde optionele onderdeel op meerdere dagen is samen één doel per week (bij een cyclus: per ronde),
 // bijv. "Wielrennen 1× per week, op ma, do of za". Is het doel gehaald, dan worden de andere optionele
 // dagen vanzelf rust. Een optionele dag telt nooit als gemist. Aantal per groep in routine.optN[key].
-export const optKey = (it) => (it.t === 'tpl' ? 'tpl:' + it.id : 'cardio:' + it.sport);
-const inGroup = (key, s) => (key.startsWith('tpl:') ? !isCardio(s) && s.templateId === key.slice(4) : isCardio(s) && 'cardio:' + sportOf(s) === key);
+const inKey = (k, s) => (k.startsWith('tpl:') ? !isCardio(s) && s.templateId === k.slice(4) : isCardio(s) && 'cardio:' + sportOf(s) === k);
+const inGroup = (key, s) => (key.startsWith('or:') ? key.slice(3).split('|').some((k) => inKey(k, s)) : inKey(key, s));
 export function optTarget(key, r = activeRoutine()) {
   const n = r && r.optN ? Math.round(+r.optN[key]) : 0;
   return n >= 1 ? Math.min(14, n) : 1;
@@ -177,14 +212,13 @@ export function setOptTarget(r, key, n) {
   else delete r.optN[key];
   if (!Object.keys(r.optN).length) delete r.optN;
 }
-// Optionele groepen in een routine: [{ key, it, days: [dagindex…], n }]
+// Optionele groepen in een routine: [{ key, u (onderdeel), it, days: [dagindex…], n }]
 export function routineOptGroups(r) {
   const m = new Map();
-  r.days.forEach((items, i) => valid(items).forEach((it) => {
-    if (!it.opt) return;
-    const k = optKey(it);
-    if (!m.has(k)) m.set(k, { key: k, it, days: [] });
-    const g = m.get(k);
+  r.days.forEach((items, i) => dayUnits(valid(items)).forEach((u) => {
+    if (!u.opt) return;
+    if (!m.has(u.key)) m.set(u.key, { key: u.key, u, it: u.it, days: [] });
+    const g = m.get(u.key);
     if (!g.days.includes(i)) g.days.push(i);
   }));
   return [...m.values()].map((g) => ({ ...g, n: Math.min(optTarget(g.key, r), g.days.length) }));
@@ -201,15 +235,25 @@ function periodOf(ts) {
 
 // Plan en trainingen van één dag aan elkaar koppelen. Eerst precies (dezelfde workout of sport),
 // pas daarna "een andere krachttraining"; vaste onderdelen gaan voor optionele.
+// Bij een keuze telt elke optie; it/i worden dan de optie die je deed.
 function matchDay(day) {
   const { items, custom, pre } = planFor(day);
   const done = sessionsOn(day);
   const used = new Set();
-  const res = items.map((it, i) => ({ it, i, s: null, opt: !!it.opt }));
+  const res = dayUnits(items).map((u) => ({ ...u, s: null, ...(u.choice ? { left: u.opts, gone: [] } : {}) }));
   const pass = (list, fn) => list.forEach((r) => {
     if (r.s) return;
-    const s = done.find((x) => !used.has(x.id) && fn(r.it, x));
-    if (s) { r.s = s; used.add(s.id); }
+    const cands = r.choice ? r.opts : [{ it: r.it, i: r.i }];
+    for (const s of done) {
+      if (used.has(s.id)) continue;
+      const o = cands.find((c) => fn(c.it, s));
+      if (!o) continue;
+      r.s = s;
+      r.it = o.it;
+      r.i = o.i;
+      used.add(s.id);
+      return;
+    }
   });
   const fixed = res.filter((r) => !r.opt);
   const opts = res.filter((r) => r.opt);
@@ -224,9 +268,8 @@ function optGroups(days, per) {
   for (const d of days) {
     for (const r of d.res) {
       if (!r.opt) continue;
-      const k = optKey(r.it);
-      if (!m.has(k)) m.set(k, { key: k, per, chances: 0, hits: [] });
-      const g = m.get(k);
+      if (!m.has(r.key)) m.set(r.key, { key: r.key, per, chances: 0, hits: [] });
+      const g = m.get(r.key);
       g.chances++;
       if (r.s) g.hits.push(r.s.start);
     }
@@ -245,34 +288,50 @@ function optGroups(days, per) {
 
 // state: rest (niets gepland, niets gedaan), extra (niets gepland maar wel getraind), done, part (deels),
 // missed (voorbij en niets gedaan), pre (voorbij, maar van vóór de routine), today (vandaag, nog te doen), todo (later),
-// opt (alleen nog een optionele training open)
-// items: [{ it, i (plek in planFor), s (sessie of null), opt, g (groep, bij optioneel en nog open) }]
-// skipped: optionele trainingen die vervallen zijn: why 'done' (doel al gehaald) of 'past' (dag voorbij)
+// opt (alleen nog een optioneel onderdeel open)
+// items: onderdelen (zie dayUnits) met s (sessie of null), g (groep, bij optioneel en nog open) en bij een keuze
+//   left (opties die nog over zijn) en gone (opties die je deze week/ronde op een andere dag al deed, met when)
+// skipped: optionele onderdelen die vervallen zijn: why 'done' (doel al gehaald) of 'past' (dag voorbij)
 export function dayInfo(ts) {
   const day = startOfDay(ts);
   const today = startOfDay(Date.now());
   const me = matchDay(day);
-  let items = me.res;
-  const skipped = [];
-  if (items.some((r) => r.opt && !r.s)) {
+  let period = null;
+  const getPeriod = () => {
+    if (period) return period;
     const P = periodOf(day);
     const all = Array.from({ length: P.len }, (_, i) => {
       const x = startOfDay(addDays(P.ps, i));
       return x === day ? me : matchDay(x);
     });
     if (!all.includes(me)) all.push(me);
-    const groups = optGroups(all, P.per);
-    items = [];
-    me.res.forEach((r) => {
-      if (!r.opt || r.s) { items.push(r); return; }
-      const g = groups.get(optKey(r.it));
-      if (g.hits.length >= g.n) skipped.push({ ...r, g, why: 'done' });
-      else if (day < today) skipped.push({ ...r, g, why: 'past' });
-      else items.push({ ...r, g });
-    });
+    period = { all, groups: optGroups(all, P.per) };
+    return period;
+  };
+  const items = [];
+  const skipped = [];
+  for (const r of me.res) {
+    if (!r.s && r.opt) {
+      const g = getPeriod().groups.get(r.key);
+      if (g.hits.length >= g.n) { skipped.push({ ...r, g, why: 'done' }); continue; }
+      if (day < today) { skipped.push({ ...r, g, why: 'past' }); continue; }
+      r.g = g;
+    }
+    // Keuze: wat je deze week (of ronde) op een andere dag al deed, valt weg, zolang er nog iets overblijft
+    if (!r.s && r.choice && day >= today) {
+      const others = getPeriod().all.filter((x) => x !== me).flatMap((x) => x.done);
+      const gone = [];
+      const left = r.opts.filter((o) => {
+        const s = others.find((x) => exact(o.it, x));
+        if (s) gone.push({ ...o, when: s.start });
+        return !s;
+      });
+      if (left.length && gone.length) { r.left = left; r.gone = gone; }
+    }
+    items.push(r);
   }
   const n = items.filter((r) => r.s).length;
-  const need = items.filter((r) => !r.opt || r.s).length; // een open optionele training hoeft niet
+  const need = items.filter((r) => !r.opt || r.s).length; // een open optioneel onderdeel hoeft niet
   let state;
   if (!items.length) state = me.done.length ? 'extra' : 'rest';
   else if (!need) state = 'opt';

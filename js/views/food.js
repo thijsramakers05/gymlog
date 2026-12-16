@@ -10,7 +10,7 @@ import { openSheet, closeSheet, updateSheet, sheetEl, actionSheet, confirmDialog
 import { scanBarcode } from '../scanner.js';
 import { IMG_ACCEPT } from '../device.js';
 import { photoImg, forgetPhoto, resizeImage } from '../visual.js';
-import { isCardio, sportOf, itemName } from '../plan.js';
+import { isCardio, sportOf, planText } from '../plan.js';
 
 // Eigen eetmoment (bijv. Brunch) of een vast moment; onbekend moment = Tussendoor
 const mealLabel = (m) => F.momentName(m) || t('meal_' + (F.MEALS.includes(m) ? m : 's'));
@@ -121,7 +121,7 @@ registerView('food', (keyParam) => {
   const planned = F.dayPlanned(key);
   const train = wos.length || (S.active && key === today)
     ? `<div class="fd-train">${icon(wos.length && wos.every(isCardio) ? sportOf(wos[0]) : 'dumbbell', 'sm')}<span>${t('foodTrainDay')}${wos.length ? ': ' + esc(wos.map((s) => s.name).join(', ')) : ''}</span>${g.extra ? `<b>+${kcalTxt(g.extra)} kcal</b>` : ''}</div>`
-    : planned.length ? `<div class="fd-train">${icon('calendar', 'sm')}<span>${t('foodTrainPlanned')}: ${esc(planned.map(itemName).join(', '))}</span>${g.extra ? `<b>+${kcalTxt(g.extra)} kcal</b>` : ''}</div>` : '';
+    : planned.length ? `<div class="fd-train">${icon('calendar', 'sm')}<span>${t('foodTrainPlanned')}: ${esc(planText(planned))}</span>${g.extra ? `<b>+${kcalTxt(g.extra)} kcal</b>` : ''}</div>` : '';
   const ids = F.mealIds();
   return `<header class="big-head"><h1>${t('tabFood')}</h1><div class="fd-head-r">${key !== today ? `<button class="link strong" data-a="foodToday">${t('foodTodayBtn')}</button>` : ''}<button class="icon-btn" data-a="foodMenu" aria-label="${t('more')}">${icon('more')}</button></div></header>
     <div class="fd-date">
