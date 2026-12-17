@@ -1308,7 +1308,7 @@ const D = {
   gCopy: ['Kopieer koppeltekst', 'Copy link text'],
   gCopied: ['Gekopieerd', 'Copied'],
   gCopyFail: ['Kopiëren lukte niet. Probeer het nog eens.', 'Copying failed. Please try again.'],
-  gStep3: ['Tik op Opdracht installeren. Safari opent en vraagt of je het bestand wilt downloaden: kies Download. Tik daarna in Safari op het pijltje (downloads) en op Gymbie-Garmin. Kies in Opdrachten Voeg opdracht toe en plak de koppeltekst als hij erom vraagt.', 'Tap Install shortcut. Safari opens and asks whether to download the file: choose Download. Then tap the arrow (downloads) in Safari and Gymbie-Garmin. In Shortcuts choose Add Shortcut and paste the link text when asked.'],
+  gStep3: ['Tik op Opdracht installeren. Safari opent een pagina: tik daar op Download de opdracht en kies Download. Tik daarna in Safari op het pijltje (downloads) en op Gymbie-Garmin. Kies in Opdrachten Voeg opdracht toe en plak de koppeltekst.', 'Tap Install shortcut. Safari opens a page: tap Download the shortcut there and choose Download. Then tap the arrow (downloads) in Safari and Gymbie-Garmin. In Shortcuts choose Add Shortcut and paste the link text.'],
   'gStep3@other': ['Tik op Opdracht installeren en open het gedownloade bestand. Kies Voeg opdracht toe en plak de koppeltekst als hij erom vraagt.', 'Tap Install shortcut and open the downloaded file. Choose Add Shortcut and paste the link text when asked.'],
   gInstallManual: ['Opent Safari niet? Open Safari zelf en ga naar', 'Safari doesn’t open? Open Safari yourself and go to'],
   gInstall: ['Opdracht installeren', 'Install shortcut'],

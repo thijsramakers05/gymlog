@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.21.1';
+const VERSION = 'gymlog-v1.21.2';
 const ASSETS = [
   './',
   'index.html',
@@ -90,7 +90,10 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Garmin-opdracht (garmin/…): niet via de cache, de browser handelt het zelf af (downloaden, altijd de nieuwste)
+  if (/\/garmin\//.test(url.pathname)) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok && res.headers.get('content-length') !== '0') { // nooit een leeg bestand bewaren

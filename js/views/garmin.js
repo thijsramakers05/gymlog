@@ -100,12 +100,14 @@ function checkShortcut() {
 }
 
 // Een web-app op het beginscherm van de iPhone kan geen bestanden downloaden: hij toonde het opdrachtbestand
-// als tekst (1.21.0). Daarom op de iPhone openen in Safari (x-safari-https://, iOS 17+); Safari biedt het
-// bestand aan als download en Opdrachten neemt het daarna over. Op andere toestellen een gewone download.
+// als tekst (1.21.0), en Safari deed dat ook bij het bestand zelf (1.21.1). Daarom op de iPhone de
+// installatiepagina garmin/install.html in Safari openen (x-safari-https://, iOS 17+): die zet het bestand klaar
+// als echte download. Op andere toestellen een gewone download.
 function installButton() {
   const file = new URL(SHORTCUT_URL, location.href);
-  const href = isIOS ? 'x-safari-' + file.href : file.href;
-  const show = file.host + file.pathname;
+  const page = new URL('garmin/install.html?l=' + (S.settings.lang === 'en' ? 'en' : 'nl'), location.href);
+  const href = isIOS ? 'x-safari-' + page.href : file.href;
+  const show = page.host + page.pathname;
   return `<a class="btn primary btn-block g-btn" href="${esc(href)}" ${isIOS ? '' : 'download="Gymbie-Garmin.shortcut"'}>${icon('download', 'sm')}<span>${t('gInstall')}</span></a>
     ${isIOS ? `<p class="hint">${t('gInstallManual')} <b class="g-url">${esc(show)}</b></p>` : ''}`;
 }
