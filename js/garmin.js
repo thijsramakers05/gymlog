@@ -1,10 +1,12 @@
-// Garmin-koppeling (1.20.0) via Garmin's Personal API.
-// - De persoonlijke API-sleutel blijft op dit toestel (localStorage 'gymbie-garmin'): niet in de sync,
-//   niet in back-ups. Hij gaat alleen mee naar onze Edge Function 'gymbie-garmin' (een doorgeefluik dat niets
-//   bewaart) om bij Garmin een toegangstoken van 24 uur op te halen. Dat token bewaren we hier ook.
-// - Hardlopen, fietsen en zwemmen uit Garmin worden gewone cardiosessies (src:'garmin', garminId), en worden
-//   afgevinkt in het duurschema als ze bij een open training passen.
+// Garmin-koppeling (1.21.0) via een iPhone-opdracht.
+// - Garmin weigert verzoeken vanaf servers in een datacentrum (ook via ons doorgeefluik uit 1.20.0). Daarom haalt
+//   een iPhone-opdracht ("Gymbie Garmin" in de Opdrachten-app) de gegevens op vanaf de telefoon zelf en levert ze
+//   af in een privé postvak in Supabase (tabel garmin_inbox, zie supabase/garmin.sql), met een ophaalcode.
+// - De Garmin-sleutel staat alleen in die opdracht op de telefoon; Gymbie ziet hem nooit.
+// - Gymbie leest het postvak bij openen en terugkomen: runs, ritten en zwemtrainingen worden gewone cardiosessies
+//   (src:'garmin', garminId) en worden afgevinkt in het duurschema als ze bij een open training passen.
 // - Verwijderde Garmin-trainingen komen niet terug: hun id staat in S.endu.gIgnore (synct mee).
+// - Aan/uit staat in S.endu.gOn (synct mee, dus ook op een ander toestel). Keuzes per toestel in localStorage.
 // - Herstel-check: HRV van afgelopen nacht + rusthartslag t.o.v. de 7 dagen ervoor.
 import { S, putSession, deleteSession } from './store.js';
 import * as cloud from './cloud.js';
@@ -14,8 +16,9 @@ import { t } from './i18n.js';
 import * as E from './endu.js';
 
 const LS = 'gymbie-garmin';
-const FN = '/functions/v1/gymbie-garmin';
-const AUTO_MS = 15 * 60 * 1000; // vanzelf ophalen hoogstens eens per kwartier
+const AUTO_MS = 5 * 60 * 1000; // vanzelf in het postvak kijken hoogstens eens per 5 minuten
+const STATUS_MS = 6 * 3600e3; // laatste aflevering opvragen als het postvak leeg is: hoogstens eens per 6 uur
+export const STALE_DAYS = 3; // zo lang niets ontvangen → melding
 
 // ---------- Opslag op dit toestel ----------
 export function gState() {
@@ -25,78 +28,67 @@ function gSave(o) {
   try { localStorage.setItem(LS, JSON.stringify(o)); } catch (e) { /* privémodus */ }
 }
 export const gSet = (patch) => gSave({ ...gState(), ...patch });
-export const connected = () => !!gState().key;
+// Opruimen uit 1.20.0: sleutel en token stonden op het toestel; die zijn niet meer nodig
+(() => {
+  const s = gState();
+  if (!('key' in s) && !('token' in s)) return;
+  ['key', 'token', 'exp', 'keyExp', 'keyBad', 'since', 'last'].forEach((k) => { delete s[k]; });
+  gSave(s);
+})();
+export const connected = () => !!(S.endu && S.endu.gOn);
 export const recoveryOn = () => connected() && gState().recovery !== false;
 export const importAll = () => gState().all !== false;
 
-// Sleutel verloopt binnen 7 dagen (als de gebruiker de looptijd heeft opgegeven)
-export function keyExpiresSoon() {
+// Laatste keer dat de opdracht iets afleverde (ms), of 0
+export const lastDrop = () => Number(gState().lastDrop) || 0;
+// Lang niets ontvangen? ('never' = code gemaakt maar nog nooit iets binnen, 'stale' = te lang geleden)
+export function dropProblem() {
+  if (!connected()) return null;
   const s = gState();
-  return !!(s.key && s.keyExp && s.keyExp - Date.now() < 7 * DAY);
+  const last = lastDrop();
+  if (last) return Date.now() - last > STALE_DAYS * DAY ? 'stale' : null;
+  const since = Number(s.codeAt) || 0;
+  return since && Date.now() - since > DAY ? 'never' : null;
 }
-
-class GError extends Error {
-  constructor(code) { super(code); this.code = code; }
-}
-const fn = (body) => cloud.rest(FN, { method: 'POST', body });
 
 // Foutcode → tekst voor de gebruiker
 export function errText(e) {
   const c = e && e.code;
-  if (c === 'key') return t('gErrKey');
   if (c === 'offline') return t('errOffline');
-  if (c === 'busy') return t('gErrBusy');
   if (c === 'no_session' || c === 'login') return t('gErrLogin');
-  if (e && e.status === 404) return t('gErrServer');
-  return t('gErrGarmin');
+  return t('gErrFetch');
 }
 
-// ---------- Koppelen ----------
-export async function connect(key, keyDays) {
-  if (!cloud.loggedIn()) throw new GError('login');
-  const k = String(key || '').trim();
-  if (!k) throw new GError('key');
-  const r = await fn({ op: 'token', key: k });
-  const old = gState(); // bij een nieuwe sleutel: keuzes en ophaalmoment houden
-  gSave({
-    key: k,
-    token: r.token,
-    exp: r.exp ? r.exp * 1000 : Date.now() + 23 * 3600e3,
-    keyExp: keyDays ? Date.now() + keyDays * DAY : null,
-    since: old.since || null,
-    last: 0,
-    all: old.all !== false,
-    recovery: old.recovery !== false,
-  });
+// ---------- Ophaalcode ----------
+// Maakt een nieuwe code (de oude werkt daarna niet meer). Geeft de code één keer terug.
+export async function newCode() {
+  if (!cloud.loggedIn()) { const e = new Error('login'); e.code = 'login'; throw e; }
+  const code = await cloud.rpc('garmin_code_new');
+  gSet({ codeAt: Date.now(), lastDrop: 0, statusAt: Date.now() });
+  if (!connected()) await E.enduSet({ gOn: true });
+  return String(code || '');
 }
-export function disconnect() {
+
+// Status van de code op de server (laatste aflevering). Zet gOn uit als er geen code meer is.
+export async function refreshStatus() {
+  if (!cloud.loggedIn()) return null;
+  const rows = await cloud.rpc('garmin_code_status');
+  const r = Array.isArray(rows) ? rows[0] : null;
+  if (!r) {
+    gSet({ statusAt: Date.now() });
+    if (connected()) await E.enduSet({ gOn: false });
+    return null;
+  }
+  const ld = r.last_drop ? Date.parse(r.last_drop) : 0;
+  gSet({ statusAt: Date.now(), codeAt: Date.parse(r.created_at) || gState().codeAt || 0, lastDrop: Math.max(ld, lastDrop()) });
+  return r;
+}
+
+export async function disconnect() {
+  if (cloud.loggedIn()) await cloud.rpc('garmin_code_revoke');
+  await E.enduSet({ gOn: false });
   try { localStorage.removeItem(LS); localStorage.removeItem(LS + '-rec'); } catch (e) { /* niets */ }
   rec = null;
-}
-
-async function garminToken(force) {
-  const s = gState();
-  if (!s.key) throw new GError('nokey');
-  if (!force && s.token && s.exp - Date.now() > 3600e3) return s.token;
-  try {
-    const r = await fn({ op: 'token', key: s.key });
-    gSet({ token: r.token, exp: r.exp ? r.exp * 1000 : Date.now() + 23 * 3600e3, keyBad: false });
-    return r.token;
-  } catch (e) {
-    if (e.code === 'key') gSet({ keyBad: true, token: null });
-    throw e;
-  }
-}
-
-async function gget(path, query) {
-  let tok = await garminToken(false);
-  try {
-    return (await fn({ op: 'get', token: tok, path, query })).data;
-  } catch (e) {
-    if (e.code !== 'token') throw e;
-    tok = await garminToken(true);
-    return (await fn({ op: 'get', token: tok, path, query })).data;
-  }
 }
 
 // ---------- Activiteiten ----------
@@ -142,53 +134,82 @@ export async function ignoreGarmin(id) {
   await E.enduSet({ gIgnore: list });
 }
 
+// Vanaf wanneer trainingen meetellen: de eerste keer vastgelegd (begin van het schema, hoogstens 28 dagen terug)
+function floorTs() {
+  const s = gState();
+  if (s.floor) return s.floor;
+  const today = startOfDay(Date.now());
+  const plan = E.enduOn() ? E.activePlan() : null;
+  const ps = plan && E.isISO(plan.start) ? startOfDay(new Date(plan.start + 'T12:00').getTime()) : 0;
+  const floor = Math.max(addDays(today, -28), ps || addDays(today, -14));
+  gSet({ floor });
+  return floor;
+}
+
+async function addActivities(list) {
+  const floor = floorTs();
+  const have = new Set(S.sessions.filter((x) => x.garminId).map((x) => String(x.garminId)));
+  const ign = new Set(((S.endu && S.endu.gIgnore) || []).map(String));
+  // Zelf ingevoerd (zonder Garmin-nummer), zelfde sport en dag: dat is dezelfde training
+  const own = new Set(S.sessions.filter((x) => x.kind === 'cardio' && !x.garminId).map((x) => x.sport + '|' + dayKey(x.start)));
+  const fresh = list
+    .map((a) => ({ a, sp: gSport(a) }))
+    .filter((x) => x.sp && x.a.activityId && !have.has(String(x.a.activityId)) && !ign.has(String(x.a.activityId)))
+    .map((x) => toSession(x.a, x.sp))
+    .filter((x) => x.start >= floor && x.end - x.start >= 5 * 60000 && !own.has(x.sport + '|' + dayKey(x.start)))
+    .sort((a, b) => a.start - b.start);
+  const added = [];
+  for (const s of fresh) {
+    const m = E.openMatch(s.sport, s.start);
+    // Alleen koppelen als hij minstens de helft van de geplande tijd duurde
+    if (m && (!m.sess.minutes || (s.end - s.start) / 60000 >= m.sess.minutes * 0.5)) {
+      s.ep = E.epKey(m.plan.id, m.sess.id);
+      s.goal = `${t('enWeekN', { n: m.sess.week.n })} · ${E.minsTxt(m.sess)} min`;
+      if ((S.endMarks || {})[s.ep]) await E.setMark(m.plan.id, m.sess.id, null);
+    } else if (!importAll()) {
+      continue;
+    }
+    await putSession(s);
+    added.push(s);
+  }
+  return added;
+}
+
 let busy = null;
-// Haalt nieuwe runs/ritten/zwemtrainingen op. Geeft de toegevoegde sessies terug (of null als er niets te doen was).
+// Leest het postvak. Geeft de toegevoegde sessies terug (of null als er niets te doen was).
 export function syncGarmin({ manual = false } = {}) {
   if (!connected() || !cloud.loggedIn()) return Promise.resolve(null);
   if (busy) return busy;
   const s0 = gState();
   if (!manual && Date.now() - (s0.last || 0) < AUTO_MS) return Promise.resolve(null);
   busy = (async () => {
-    const today = startOfDay(Date.now());
-    let from;
-    if (s0.since) {
-      from = addDays(startOfDay(s0.since), -3);
-    } else {
-      // Eerste keer: vanaf het begin van de huidige schemaweek-reeks, hoogstens 28 dagen terug
-      const plan = E.enduOn() ? E.activePlan() : null;
-      const ps = plan && E.isISO(plan.start) ? startOfDay(new Date(plan.start + 'T12:00').getTime()) : 0;
-      from = Math.max(addDays(today, -28), ps || addDays(today, -14));
-    }
     gSet({ last: Date.now() }); // ook bij een fout niet meteen opnieuw proberen
-    const list = await gget('/activitylist-service/activities/search/activities', {
-      start: '0', limit: '60', startDate: dayKey(from), endDate: dayKey(today),
-    });
-    const have = new Set(S.sessions.filter((x) => x.garminId).map((x) => String(x.garminId)));
-    const ign = new Set(((S.endu && S.endu.gIgnore) || []).map(String));
-    // Zelf ingevoerd (zonder Garmin-nummer), zelfde sport en dag: dat is dezelfde training
-    const own = new Set(S.sessions.filter((x) => x.kind === 'cardio' && !x.garminId).map((x) => x.sport + '|' + dayKey(x.start)));
-    const fresh = (Array.isArray(list) ? list : [])
-      .map((a) => ({ a, sp: gSport(a) }))
-      .filter((x) => x.sp && x.a.activityId && !have.has(String(x.a.activityId)) && !ign.has(String(x.a.activityId)))
-      .map((x) => toSession(x.a, x.sp))
-      .filter((x) => x.start > 0 && x.end - x.start >= 5 * 60000 && !own.has(x.sport + '|' + dayKey(x.start)))
-      .sort((a, b) => a.start - b.start);
-    const added = [];
-    for (const s of fresh) {
-      const m = E.openMatch(s.sport, s.start);
-      // Alleen koppelen als hij minstens de helft van de geplande tijd duurde
-      if (m && (!m.sess.minutes || (s.end - s.start) / 60000 >= m.sess.minutes * 0.5)) {
-        s.ep = E.epKey(m.plan.id, m.sess.id);
-        s.goal = `${t('enWeekN', { n: m.sess.week.n })} · ${E.minsTxt(m.sess)} min`;
-        if ((S.endMarks || {})[s.ep]) await E.setMark(m.plan.id, m.sess.id, null);
-      } else if (!importAll()) {
-        continue;
-      }
-      await putSession(s);
-      added.push(s);
+    const rows = await cloud.rest('/rest/v1/garmin_inbox?select=id,kind,payload,created_at&order=id.asc&limit=60');
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) {
+      if (manual || Date.now() - (s0.statusAt || 0) > STATUS_MS) await refreshStatus().catch(() => {});
+      return manual ? [] : null;
     }
-    gSet({ since: Date.now(), keyBad: false });
+    // Activiteiten uit alle afleveringen samen (dubbele eruit)
+    const byId = new Map();
+    for (const r of list) {
+      if (r.kind !== 'acts' || !Array.isArray(r.payload)) continue;
+      for (const a of r.payload) if (a && a.activityId) byId.set(String(a.activityId), a);
+    }
+    const added = await addActivities([...byId.values()]);
+    // Herstel: de nieuwste HRV en het nieuwste dagoverzicht
+    const newest = (k) => [...list].reverse().find((r) => r.kind === k);
+    const h = newest('hrv');
+    const d = newest('daily');
+    if (h || d) applyRecovery(h ? h.payload : null, d ? d.payload : null);
+    const ld = Math.max(lastDrop(), ...list.map((r) => Date.parse(r.created_at) || 0));
+    gSet({ lastDrop: ld, since: Date.now() });
+    // Verwerkte rijen weg; de nieuwste HRV en dagoverzicht blijven staan voor een ander toestel
+    const keep = new Set([h && h.id, d && d.id].filter(Boolean));
+    const del = list.map((r) => r.id).filter((id) => !keep.has(id));
+    if (del.length) {
+      await cloud.rest('/rest/v1/garmin_inbox?id=in.(' + del.join(',') + ')', { method: 'DELETE' }).catch(() => {});
+    }
     return added;
   })().finally(() => { busy = null; });
   return busy;
@@ -219,39 +240,28 @@ export const recoveryCached = () => {
   }
   return rec && rec.date === dayKey(Date.now()) ? rec : null;
 };
-let recBusy = null;
-export function loadRecovery({ force = false } = {}) {
-  if (!recoveryOn() || !cloud.loggedIn()) return Promise.resolve(null);
-  const c = recoveryCached();
-  if (!force && c && Date.now() - c.at < 3 * 3600e3 && (c.hrv || c.rhr)) return Promise.resolve(c);
-  if (!force && c && Date.now() - c.at < 20 * 60e3) return Promise.resolve(c); // nog niets bekend: niet te vaak vragen
-  if (recBusy) return recBusy;
-  recBusy = (async () => {
-    const now = Date.now();
-    const today = dayKey(now);
-    const [h, d] = await Promise.all([
-      gget(`/hrv-service/hrv/daily/${dayKey(addDays(startOfDay(now), -1))}/${today}`),
-      gget('/usersummary-service/v2/dailysummaries', { startDate: dayKey(addDays(startOfDay(now), -7)), endDate: today }),
-    ]);
-    const hs = ((h && h.hrvSummaries) || []).find((x) => x.calendarDate === today) || null;
-    const days = (d && Array.isArray(d.data) ? d.data : []);
-    const rhrOf = (x) => Number(x && x.heartRate && x.heartRate.restingValue) || null;
-    const td = days.find((x) => x.calendarDate === today);
-    const prev = days.filter((x) => x.calendarDate !== today).map(rhrOf).filter(Boolean);
-    rec = {
-      date: today,
-      at: now,
-      hrv: hs ? Number(hs.lastNightAvg) || null : null,
-      lo: hs && hs.baseline ? Number(hs.baseline.balancedLow) || null : null,
-      hi: hs && hs.baseline ? Number(hs.baseline.balancedUpper) || null : null,
-      status: hs ? String(hs.status || '') : '',
-      rhr: rhrOf(td),
-      rhrAvg: prev.length >= 3 ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null,
-    };
-    try { localStorage.setItem(LS + '-rec', JSON.stringify(rec)); } catch (e) { /* niets */ }
-    return rec;
-  })().finally(() => { recBusy = null; });
-  return recBusy;
+
+// hrv: [{calendarDate, lastNightAvg, status, lo, hi}], daily: [{calendarDate, rhr}] (ingekort door garmin_drop)
+function applyRecovery(hrv, daily) {
+  const now = Date.now();
+  const today = dayKey(now);
+  const old = recoveryCached() || {};
+  const hs = (Array.isArray(hrv) ? hrv : []).find((x) => x && x.calendarDate === today) || null;
+  const days = Array.isArray(daily) ? daily : [];
+  const rhrOf = (x) => Number(x && x.rhr) || null;
+  const td = days.find((x) => x && x.calendarDate === today);
+  const prev = days.filter((x) => x && x.calendarDate < today).map(rhrOf).filter(Boolean).slice(-7);
+  rec = {
+    date: today,
+    at: now,
+    hrv: hs ? Number(hs.lastNightAvg) || null : hrv ? null : old.hrv || null,
+    lo: hs ? Number(hs.lo) || null : hrv ? null : old.lo || null,
+    hi: hs ? Number(hs.hi) || null : hrv ? null : old.hi || null,
+    status: hs ? String(hs.status || '') : hrv ? '' : old.status || '',
+    rhr: daily ? rhrOf(td) : old.rhr || null,
+    rhrAvg: daily ? (prev.length >= 3 ? Math.round(prev.reduce((a, b) => a + b, 0) / prev.length) : null) : old.rhrAvg || null,
+  };
+  try { localStorage.setItem(LS + '-rec', JSON.stringify(rec)); } catch (e) { /* niets */ }
 }
 
 // Oordeel: 'ok' | 'warn' | null (geen gegevens), met redenen

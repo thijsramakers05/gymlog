@@ -1,34 +1,39 @@
-// Garmin-scherm (Profiel › Instellingen › Garmin, #/garmin), automatisch ophalen, en de herstel-kaart in Duur.
+// Garmin-scherm (Profiel › Instellingen › Garmin, #/garmin), het postvak vanzelf lezen, en de herstel-kaart in Duur.
+// 1.21.0: Garmin werkt via een iPhone-opdracht (zie js/garmin.js). Hier maakt de gebruiker de koppeltekst
+// (ophaalcode + eigen Garmin-sleutel, alleen in het geheugen) die hij in de opdracht plakt.
 import { S } from '../store.js';
 import { A, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, relDay, fmtDate } from '../util.js';
+import { esc, icon, relDay } from '../util.js';
 import { navBar } from './shared.js';
 import { confirmDialog, toast } from '../ui.js';
+import { isIOS } from '../device.js';
 import * as cloud from '../cloud.js';
 import * as G from '../garmin.js';
 
 const KEY_URL = 'https://connect.garmin.com/app/settings/personalApiToken';
-const DAYS = [30, 90, 180, 365];
-let keyDays = 365;
-let connecting = false;
+const SHORTCUT_URL = 'garmin/Gymbie-Garmin.shortcut';
+let making = false;
 let fetching = false;
+let setup = false; // uitleg en koppeltekst tonen terwijl al gekoppeld
+let linkText = ''; // ophaalcode + Garmin-sleutel; alleen in het geheugen, nooit bewaard of verstuurd
+let shortcutOk = null; // staat het opdracht-bestand online? (null = nog niet gekeken)
 
 // Korte status voor de rij in Instellingen
 export function garminSub() {
   if (!G.connected()) return t('gNotConnected');
-  const s = G.gState();
-  if (s.keyBad) return t('gKeyBadShort');
-  return s.since ? t('gConnectedLast', { when: relDay(s.since) }) : t('gConnected');
+  const ld = G.lastDrop();
+  return ld ? t('gConnectedLast', { when: relDay(ld) }) : t('gConnectedNone');
 }
 
-// ---------- Ophalen (ook vanzelf) ----------
+// ---------- Postvak lezen (ook vanzelf) ----------
 function busyWorkout() {
   return !!S.active;
 }
 export async function runSync({ manual = false, quiet = false } = {}) {
   if (!G.connected() || !cloud.loggedIn()) return;
   if (!manual && busyWorkout()) return;
+  const recBefore = JSON.stringify(G.recoveryCached());
   try {
     const added = await G.syncGarmin({ manual });
     if (added && added.length) {
@@ -38,12 +43,12 @@ export async function runSync({ manual = false, quiet = false } = {}) {
         fn: async () => { await G.undoAdded(added); toast(t('gUndone')); render(); },
       });
     } else if (manual && added) {
-      toast(t('gNothingNew'));
+      toast(G.lastDrop() ? t('gNothingNew') : t('gNothingYet'));
     }
+    if (!(added && added.length) && !busyWorkout() && JSON.stringify(G.recoveryCached()) !== recBefore) render();
     if (manual && !quiet) render();
   } catch (e) {
-    if (manual) toast(e && e.code === 'key' ? t('gKeyBad') : G.errText(e), 'warn');
-    if (e && e.code === 'key') render();
+    if (manual) toast(G.errText(e), 'warn');
   }
 }
 
@@ -56,15 +61,9 @@ export function initGarmin() {
 }
 
 // ---------- Herstel-kaart (Duur › Volgende) ----------
-let recAsked = 0;
 export function recoveryCard() {
   if (!G.recoveryOn() || !cloud.loggedIn()) return '';
   const r = G.recoveryCached();
-  if (Date.now() - recAsked > 60000) {
-    recAsked = Date.now();
-    const before = JSON.stringify(r);
-    G.loadRecovery().then((n) => { if (n && JSON.stringify(n) !== before) render(); }).catch(() => {});
-  }
   const v = G.recoveryVerdict(r);
   if (!v) return '';
   const bits = [];
@@ -76,16 +75,60 @@ export function recoveryCard() {
   </div>`;
 }
 
-// Melding in Duur als de sleutel niet meer werkt of bijna verloopt
+// Melding in Duur als de iPhone-opdracht al een tijd niets heeft afgeleverd
+function problemBox(asButton) {
+  const p = G.dropProblem();
+  if (!p) return '';
+  const txt = p === 'never'
+    ? `<b>${t('gNeverH')}</b> ${t('gNeverText')}`
+    : `<b>${esc(t('gStaleH', { when: relDay(G.lastDrop()) }))}</b> ${t('gStaleText')}`;
+  return asButton
+    ? `<button class="warn-box en-gnote" data-a="go" data-to="garmin">${icon('warn', 'sm')}<span>${txt}</span></button>`
+    : `<div class="warn-box">${icon('warn', 'sm')}<span>${txt}</span></div>`;
+}
 export function garminNotice() {
-  if (!G.connected()) return '';
-  const s = G.gState();
-  if (s.keyBad) return `<button class="warn-box en-gnote" data-a="go" data-to="garmin">${icon('warn', 'sm')}<span><b>${t('gKeyBad')}</b> ${t('gKeyBadText')}</span></button>`;
-  if (G.keyExpiresSoon()) return `<button class="warn-box en-gnote" data-a="go" data-to="garmin">${icon('clock', 'sm')}<span><b>${esc(t('gKeySoon', { date: fmtDate(s.keyExp) }))}</b> ${t('gKeySoonText')}</span></button>`;
-  return '';
+  return G.connected() ? problemBox(true) : '';
 }
 
 // ---------- Scherm ----------
+function checkShortcut() {
+  if (shortcutOk !== null) return;
+  shortcutOk = false;
+  fetch(SHORTCUT_URL, { method: 'HEAD', cache: 'no-store' })
+    .then((r) => { shortcutOk = r.ok; if (r.ok) render(); })
+    .catch(() => { shortcutOk = null; });
+}
+
+function setupSteps() {
+  checkShortcut();
+  const install = shortcutOk
+    ? `<a class="btn primary btn-block g-btn" href="${SHORTCUT_URL}" target="_blank" rel="noopener">${icon('download', 'sm')}<span>${t('gInstall')}</span></a>`
+    : `<p class="hint">${t('gInstallSoon')}</p>`;
+  const made = linkText
+    ? `<div class="g-made">${icon('check', 'sm')}<span>${t('gMade')}</span></div>
+       <button class="btn primary btn-block g-btn" data-a="gCopy">${icon('copy', 'sm')}<span>${t('gCopy')}</span></button>`
+    : `<label class="field"><span>${t('gKeyLabel')}</span><input id="g-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('gKeyPh'))}"></label>
+       <button class="btn ${G.connected() ? 'secondary' : 'primary'} btn-block" data-a="gMake" ${making ? 'disabled' : ''}>${t(making ? 'gMaking' : 'gMake')}</button>`;
+  return `${isIOS ? '' : `<div class="warn-box">${icon('phone', 'sm')}<span>${t('gIphoneOnly')}</span></div>`}
+    <h2 class="list-h">${t('gHowH')}</h2>
+    <div class="card">
+      <ol class="g-steps">
+        <li>${t('gStep1')} <a href="${KEY_URL}" target="_blank" rel="noopener">${t('gStep1Link')}</a></li>
+        <li>${t('gStep2')}</li>
+      </ol>
+      ${made}
+      <ol class="g-steps" start="3">
+        <li>${t('gStep3')}</li>
+      </ol>
+      ${install}
+      <ol class="g-steps" start="4">
+        <li>${t('gStep4')}</li>
+        <li>${t('gStep5')}</li>
+      </ol>
+    </div>
+    <p class="hint">${t('gPrivacy')}</p>`;
+}
+
 registerView('garmin', () => {
   const head = navBar({ title: 'Garmin', backTo: 'settings' });
   if (!cloud.loggedIn()) {
@@ -93,82 +136,66 @@ registerView('garmin', () => {
       <button class="btn primary btn-block" data-a="go" data-to="account">${t('accountLogin')}</button></div>`;
   }
   if (!G.connected()) {
-    return `${head}
-      <div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p></div>
-      <h2 class="list-h">${t('gHowH')}</h2>
-      <div class="card">
-        <ol class="g-steps">
-          <li>${t('gStep1')} <a href="${KEY_URL}" target="_blank" rel="noopener">${t('gStep1Link')}</a></li>
-          <li>${t('gStep2')}</li>
-          <li>${t('gStep3')}</li>
-        </ol>
-        <label class="field"><span>${t('gKeyLabel')}</span><input id="g-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('gKeyPh'))}"></label>
-        <span class="field-l">${t('gValidFor')}</span>
-        <div class="seg small g-days">${DAYS.map((d) => `<button class="${keyDays === d ? 'on' : ''}" data-a="gDays" data-d="${d}">${t(d === 365 ? 'gYear' : 'gDaysN', { n: d })}</button>`).join('')}</div>
-        <p class="hint">${t('gValidHint')}</p>
-        <button class="btn primary btn-block" data-a="gConnect" ${connecting ? 'disabled' : ''}>${connecting ? t('gConnecting') : t('gConnect')}</button>
-      </div>
-      <p class="hint">${t('gPrivacy')}</p>`;
+    return `${head}<div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p></div>${setupSteps()}`;
   }
-  const s = G.gState();
-  const status = s.keyBad
-    ? `<div class="warn-box">${icon('warn', 'sm')}<span><b>${t('gKeyBad')}</b> ${t('gKeyBadText')}</span></div>`
-    : G.keyExpiresSoon()
-      ? `<div class="warn-box">${icon('clock', 'sm')}<span><b>${esc(t('gKeySoon', { date: fmtDate(s.keyExp) }))}</b> ${t('gKeySoonText')}</span></div>`
-      : '';
+  const ld = G.lastDrop();
+  const bad = !!G.dropProblem();
   const n = S.sessions.filter((x) => x.src === 'garmin').length;
   return `${head}
-    ${status}
+    ${problemBox(false)}
     <div class="card g-status">
-      <div class="g-st-top"><span class="g-dot ${s.keyBad ? 'bad' : 'ok'}"></span><b>${t(s.keyBad ? 'gKeyBadShort' : 'gConnected')}</b></div>
-      <p class="muted small">${esc([s.since ? t('gLastFetch', { when: relDay(s.since) }) : t('gNeverFetched'), t('gInGymbie', { n }), s.keyExp ? t('gKeyUntil', { date: fmtDate(s.keyExp) }) : ''].filter(Boolean).join(' · '))}</p>
-      <button class="btn secondary btn-block" data-a="gFetch" ${fetching ? 'disabled' : ''}>${icon('download', 'sm')}<span>${t(fetching ? 'gFetching' : 'gFetchNow')}</span></button>
+      <div class="g-st-top"><span class="g-dot ${bad ? 'bad' : 'ok'}"></span><b>${t('gConnected')}</b></div>
+      <p class="muted small">${esc([ld ? t('gLastDrop', { when: relDay(ld) }) : t('gNoDrop'), t('gInGymbie', { n })].join(' · '))}</p>
+      <button class="btn secondary btn-block" data-a="gFetch" ${fetching ? 'disabled' : ''}>${icon('refresh', 'sm')}<span>${t(fetching ? 'gFetching' : 'gFetchNow')}</span></button>
     </div>
     <div class="list-card">
       <button class="list-row" data-a="gToggleAll">${icon('list')}<span class="lr-main">${t('gAll')}<small>${t(G.importAll() ? 'gAllOnSub' : 'gAllOffSub')}</small></span><span class="switch ${G.importAll() ? 'on' : ''}"></span></button>
       <button class="list-row" data-a="gToggleRec">${icon('heart')}<span class="lr-main">${t('gRecSetting')}<small>${t('gRecSettingSub')}</small></span><span class="switch ${G.recoveryOn() ? 'on' : ''}"></span></button>
     </div>
     <p class="hint">${t('gHowWorks')}</p>
-    ${s.keyBad ? `<h2 class="list-h">${t('gNewKeyH')}</h2><div class="card"><label class="field"><span>${t('gKeyLabel')}</span><input id="g-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t('gKeyPh'))}"></label>
-      <div class="seg small g-days">${DAYS.map((d) => `<button class="${keyDays === d ? 'on' : ''}" data-a="gDays" data-d="${d}">${t(d === 365 ? 'gYear' : 'gDaysN', { n: d })}</button>`).join('')}</div>
-      <button class="btn primary btn-block" data-a="gConnect" ${connecting ? 'disabled' : ''}>${connecting ? t('gConnecting') : t('gConnect')}</button>
-      <p class="hint"><a href="${KEY_URL}" target="_blank" rel="noopener">${t('gStep1Link')}</a></p></div>` : ''}
-    <div class="list-card"><button class="list-row danger" data-a="gDisconnect">${icon('trash')}<span class="lr-main">${t('gDisconnect')}</span></button></div>
-    <p class="hint">${t('gPrivacy')}</p>`;
+    ${setup || linkText ? setupSteps() : `<div class="list-card"><button class="list-row" data-a="gSetup">${icon('phone')}<span class="lr-main">${t('gSetupAgain')}<small>${t('gSetupAgainSub')}</small></span></button></div>`}
+    <div class="list-card"><button class="list-row danger" data-a="gDisconnect">${icon('trash')}<span class="lr-main">${t('gDisconnect')}</span></button></div>`;
 }, { tab: 'profile' });
 
-A.gDays = (el) => {
-  keyDays = +el.dataset.d || 365;
-  const box = el.closest('.g-days');
-  if (box) box.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
-};
-A.gConnect = async (el) => {
+A.gSetup = () => { setup = true; render(); };
+A.gMake = async (el) => {
   const inp = document.getElementById('g-key');
-  const key = inp ? inp.value.trim() : '';
-  if (!key) { toast(t('gKeyEmpty'), 'warn'); return; }
-  if (connecting) return;
-  // Niet opnieuw tekenen tijdens het koppelen: dan blijft de sleutel in het veld staan als het misgaat
-  connecting = true;
-  el.disabled = true;
-  el.textContent = t('gConnecting');
-  try {
-    await G.connect(key, keyDays);
-  } catch (e) {
-    connecting = false;
-    el.disabled = false;
-    el.textContent = t('gConnect');
-    toast(G.errText(e), 'warn');
-    return;
+  const key = inp ? inp.value.replace(/\s+/g, '') : '';
+  if (key.length < 20) { toast(t(key ? 'gKeyShort' : 'gKeyEmpty'), 'warn'); return; }
+  if (making) return;
+  if (G.connected()) {
+    const ok = await confirmDialog({ title: t('gNewQ'), text: t('gNewText'), ok: t('gMake') });
+    if (!ok) return;
   }
-  connecting = false;
-  fetching = true;
-  render();
-  toast(t('gConnectedToast'), 'check');
+  making = true;
+  el.disabled = true;
+  el.textContent = t('gMaking');
   try {
-    await runSync({ manual: true, quiet: true });
-  } finally {
-    fetching = false;
-    render();
+    const code = await G.newCode();
+    linkText = code + ' ' + key;
+  } catch (e) {
+    toast(G.errText(e), 'warn');
+  }
+  making = false;
+  render();
+};
+A.gCopy = async () => {
+  if (!linkText) return;
+  try {
+    await navigator.clipboard.writeText(linkText);
+    toast(t('gCopied'), 'check');
+  } catch (e) {
+    // Klembord geweigerd: tekst in een veld zetten en selecteren, dan kan de gebruiker zelf kopiëren
+    const ta = document.createElement('textarea');
+    ta.value = linkText;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+    toast(t(ok ? 'gCopied' : 'gCopyFail'), ok ? 'check' : 'warn');
   }
 };
 A.gFetch = async () => {
@@ -177,7 +204,6 @@ A.gFetch = async () => {
   render();
   try {
     await runSync({ manual: true, quiet: true });
-    G.loadRecovery({ force: true }).catch(() => {});
   } finally {
     fetching = false;
     render();
@@ -188,7 +214,14 @@ A.gToggleRec = () => { G.gSet({ recovery: !G.recoveryOn() }); render(); };
 A.gDisconnect = async () => {
   const ok = await confirmDialog({ title: t('gDisconnectQ'), text: t('gDisconnectText'), ok: t('gDisconnect'), danger: true });
   if (!ok) return;
-  G.disconnect();
+  try {
+    await G.disconnect();
+  } catch (e) {
+    toast(G.errText(e), 'warn');
+    return;
+  }
+  linkText = '';
+  setup = false;
   toast(t('gDisconnected'));
   render();
 };

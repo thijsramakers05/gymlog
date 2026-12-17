@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.20.0';
+export const VERSION = '1.21.0';
 
 export const CHANGES = [
+  {
+    v: '1.21.0',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin instellen', 'Set up Garmin'] },
+    items: [
+      ['Garmin werkt nu via een opdracht op je iPhone: die haalt je trainingen, HRV en rusthartslag op bij Garmin en zet ze klaar voor Gymbie. Garmin liet de server van Gymbie niet toe.', 'Garmin now works through a shortcut on your iPhone: it fetches your sessions, HRV and resting heart rate from Garmin and hands them to Gymbie. Garmin didn’t allow Gymbie’s server.'],
+      ['Instellen doe je één keer bij Profiel › Instellingen › Garmin. Daarna loopt het vanzelf, bijvoorbeeld elke ochtend.', 'Set it up once under Profile › Settings › Garmin. After that it runs by itself, for example every morning.'],
+      ['Je Garmin-sleutel staat alleen nog in de opdracht op je iPhone, niet meer in Gymbie.', 'Your Garmin key now lives only in the shortcut on your iPhone, no longer in Gymbie.'],
+    ],
+  },
   {
     v: '1.20.0',
     date: '2026-12-17',
