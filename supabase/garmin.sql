@@ -77,6 +77,20 @@ begin
   delete from public.garmin_inbox where user_id = auth.uid();
 end $$;
 
+-- 5b. Korte beschrijving van wat er binnenkwam (voor de foutmelding in de opdracht; geen waarden van trainingen,
+--     alleen soort, veldnamen of Garmins eigen foutmelding). Alleen voor intern gebruik door garmin_drop.
+create or replace function public.garmin_describe(x jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case
+    when jsonb_typeof(x) = 'object' and x ? 'activityId'
+      then 'Wel één losse training: de opdracht stuurt alleen de eerste door.'
+    when jsonb_typeof(x) = 'object'
+      then 'Garmin gaf: ' || coalesce(left(coalesce(x ->> 'message', x ->> 'error', x ->> 'errorMessage', x ->> 'detail', x ->> 'status'), 120) || ' ', '')
+        || '[' || coalesce((select string_agg(t.veld, ', ') from (select o.veld from jsonb_object_keys(x) as o(veld) limit 8) t), '') || ']'
+    else 'Kreeg ' || coalesce(jsonb_typeof(x), 'niets') || ': ' || left(coalesce(x::text, ''), 80)
+  end
+$$;
+
 -- 6. Afleveren door de iPhone-opdracht (zonder Gymbie-login; de ophaalcode is het bewijs).
 --    Gelukt = tekst die begint met 'Gymbie OK' (daar kijkt de opdracht naar); anders een fout met een reden.
 create or replace function public.garmin_drop(jsonb) returns text
@@ -111,6 +125,13 @@ begin
     returning g.drops_hour into n;
   if n > 60 then raise exception 'Gymbie: te vaak, probeer het later' using errcode = '54000'; end if;
 
+  -- De opdracht stuurt alles als lijst ([…], zie make-shortcut.ps1). Was Garmins antwoord een omhulsel
+  -- (bv. {"hrvSummaries": […]}), dan komt dat als lijst met één item binnen: uitpakken.
+  if jsonb_typeof(body) = 'array' and jsonb_array_length(body) = 1 and jsonb_typeof(body -> 0) = 'object'
+     and (body -> 0) ?| array['activityList', 'hrvSummaries', 'data', 'dailySummaries'] then
+    body := body -> 0;
+  end if;
+
   if k = 'acts' then
     -- Lijst met activiteiten (Garmin geeft een array)
     src := case when jsonb_typeof(body) = 'array' then body
@@ -119,14 +140,7 @@ begin
     -- Geen lijst? Zeg wat er wel kwam (de gebruiker ziet dit in de melding van de opdracht; zonder waarden van
     -- trainingen, alleen soort en veldnamen of Garmins foutmelding)
     if src is null then
-      raise exception '%', 'Gymbie: geen lijst met trainingen ontvangen. ' || case
-        when jsonb_typeof(body) = 'object' and body ? 'activityId'
-          then 'Wel één losse training: de opdracht stuurt alleen de eerste door.'
-        when jsonb_typeof(body) = 'object'
-          then 'Garmin gaf: ' || coalesce(left(coalesce(body ->> 'message', body ->> 'error', body ->> 'errorMessage', body ->> 'detail', body ->> 'status'), 120) || ' ', '')
-            || '[' || coalesce((select string_agg(t.veld, ', ') from (select o.veld from jsonb_object_keys(body) as o(veld) limit 8) t), '') || ']'
-        else 'Kreeg ' || jsonb_typeof(body) || ': ' || left(body::text, 80)
-      end using errcode = '22023';
+      raise exception '%', 'Gymbie: geen lijst met trainingen ontvangen. ' || public.garmin_describe(body) using errcode = '22023';
     end if;
     select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'activityId', e.v -> 'activityId',
@@ -145,6 +159,10 @@ begin
       into slim
       from (select v from jsonb_array_elements(src) with ordinality as a(v, i) where i <= 100) e
       where jsonb_typeof(e.v) = 'object' and e.v ? 'activityId';
+    -- Wel iets in de lijst maar geen enkele training (bv. Garmins foutmelding als lijst met één item)
+    if jsonb_array_length(src) > 0 and jsonb_array_length(slim) = 0 then
+      raise exception '%', 'Gymbie: geen trainingen in het antwoord. ' || public.garmin_describe(src -> 0) using errcode = '22023';
+    end if;
   elsif k = 'hrv' then
     src := case when jsonb_typeof(body -> 'hrvSummaries') = 'array' then body -> 'hrvSummaries'
                 when jsonb_typeof(body) = 'array' then body
@@ -192,6 +210,7 @@ revoke all on function public.garmin_code_new() from public, anon;
 revoke all on function public.garmin_code_status() from public, anon;
 revoke all on function public.garmin_code_revoke() from public, anon;
 revoke all on function public.garmin_drop(jsonb) from public;
+revoke all on function public.garmin_describe(jsonb) from public, anon, authenticated;
 grant execute on function public.garmin_code_new() to authenticated;
 grant execute on function public.garmin_code_status() to authenticated;
 grant execute on function public.garmin_code_revoke() to authenticated;
