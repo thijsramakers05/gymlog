@@ -1,8 +1,16 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.21.3';
+export const VERSION = '1.21.4';
 
 export const CHANGES = [
+  {
+    v: '1.21.4',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin instellen', 'Set up Garmin'] },
+    items: [
+      ['Garmin: de opdracht stuurde alleen je eerste training door. De nieuwe opdracht stuurt de hele lijst, en ook HRV en rusthartslag. Verwijder je oude opdracht en installeer hem opnieuw via Opdracht installeren.', 'Garmin: the shortcut only passed on your first workout. The new shortcut sends the whole list, plus HRV and resting heart rate. Delete your old shortcut and install it again via Install shortcut.'],
+    ],
+  },
   {
     v: '1.21.3',
     date: '2026-12-17',
