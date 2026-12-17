@@ -217,7 +217,7 @@ function hashOf(v) {
   return (h >>> 0).toString(36) + '.' + s.length.toString(36);
 }
 
-const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal', 'routine', 'planday'];
+const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal', 'routine', 'planday', 'endplan', 'endmark', 'endset'];
 const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId', 'food', 'theme'];
 
 function prefsData() {
@@ -242,6 +242,9 @@ function collect() {
     meal: byId(S.meals),
     routine: byId(S.routines),
     planday: new Map(Object.entries(S.planDays)),
+    endplan: byId(S.endPlans || []),
+    endmark: new Map(Object.entries(S.endMarks || {})),
+    endset: S.endu && Object.keys(S.endu).length ? new Map([['main', S.endu]]) : new Map(),
   };
 }
 
@@ -256,8 +259,11 @@ function getLocal(kind, id) {
     case 'food': return find(S.foods);
     case 'meal': return find(S.meals);
     case 'routine': return find(S.routines);
+    case 'endplan': return find(S.endPlans || []);
     case 'foodday': return S.foodDays[id];
     case 'planday': return S.planDays[id];
+    case 'endmark': return (S.endMarks || {})[id];
+    case 'endset': return id === 'main' && S.endu && Object.keys(S.endu).length ? S.endu : undefined;
     case 'meta': return S.meta[id];
     case 'prefs': return id === 'main' ? prefsData() : undefined;
     case 'photo': return S.photoRevs && S.photoRevs[id] ? { rev: S.photoRevs[id] } : undefined;
@@ -293,6 +299,9 @@ async function setLocal(kind, id, data, touched) {
     case 'foodday': if (data === undefined) delete S.foodDays[id]; else S.foodDays[id] = data; touched.add('foodDays'); break;
     case 'routine': upsert(S.routines); touched.add('routines'); break;
     case 'planday': if (data === undefined) delete S.planDays[id]; else S.planDays[id] = data; touched.add('planDays'); break;
+    case 'endplan': S.endPlans = S.endPlans || []; upsert(S.endPlans); touched.add('endPlans'); break;
+    case 'endmark': S.endMarks = { ...(S.endMarks || {}) }; if (data === undefined) delete S.endMarks[id]; else S.endMarks[id] = data; touched.add('endMarks'); break;
+    case 'endset': if (id !== 'main') return false; S.endu = data === undefined ? {} : data; touched.add('endu'); break;
     case 'prefs':
       if (data) {
         PREF_KEYS.forEach((k) => { if (k in data) S.settings[k] = data[k]; });
@@ -404,6 +413,7 @@ function isPristine() {
   return !S.sessions.length && !S.templates.length && !S.bodyweight.length && !Object.keys(S.meta).length
     && !S.foods.length && !Object.keys(S.foodDays).length && !S.meals.length
     && !S.routines.length && !Object.keys(S.planDays).length
+    && !(S.endPlans || []).length && !Object.keys(S.endMarks || {}).length
     && !photoKeys.size && !S.exercises.some((e) => e.custom);
 }
 
@@ -418,10 +428,13 @@ async function clearLocal() {
   S.meals = [];
   S.routines = [];
   S.planDays = {};
+  S.endPlans = [];
+  S.endMarks = {};
+  S.endu = {};
   S.exercises = S.exercises.filter((e) => e.lib);
   await clearSessions();
   for (const k of [...photoKeys]) { await deletePhoto(k); forgetPhoto(k); }
-  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises', 'foods', 'foodDays', 'meals', 'routines', 'planDays');
+  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu');
   invalidateEx();
 }
 

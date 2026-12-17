@@ -6,7 +6,9 @@ import { t } from '../i18n.js';
 import { esc, icon, uid, parseNum, fmtNum, pad } from '../util.js';
 import { SPORTS, isCardio, sportOf, sportName, dayKey, keyTs, planFor, paceText, paceParts, paceLabel, distText, cardioDur, fmtClock } from '../plan.js';
 import { navBar, notFound } from './shared.js';
-import { actionSheet, toast } from '../ui.js';
+import { actionSheet, choose, toast } from '../ui.js';
+import { epOf, planById, findSess, epKey, enSport, minsTxt, openMatch, parsePace, fmtPace, feedback } from '../endu.js';
+import { fbHTML } from './endu.js';
 
 // ---------- Weergave (historie, vrienden) ----------
 export const feelText = (n) => (n >= 1 && n <= 5 ? t('feel_' + n) : '');
@@ -25,12 +27,17 @@ export function cardioDetail(s) {
   const sp = sportOf(s);
   const dur = cardioDur(s);
   const pace = paceParts(sp, s.dist, dur);
+  const ep = epOf(s);
   const rows = [
+    s.hrMax ? [icon('heart', 'sm'), t('cdHrMax'), `${s.hrMax} bpm`] : null,
+    s.testPace ? [icon('gauge', 'sm'), t('cdTestPace'), `${fmtPace(s.testPace)} /km`] : null,
     s.kcal ? [icon('flame', 'sm'), t('cdKcal'), `${s.kcal} kcal`] : null,
     s.feel ? [icon('star', 'sm'), t('cdFeel'), feelText(s.feel)] : null,
-    s.goal ? [icon('calendar', 'sm'), t('cdPlanned'), s.goal] : null,
+    ep ? [icon('route', 'sm'), ep.plan.title, `${t('enWeekN', { n: ep.sess.week.n })} · ${minsTxt(ep.sess)} min`]
+      : s.goal ? [icon('calendar', 'sm'), t('cdPlanned'), s.goal] : null,
   ].filter(Boolean);
-  return `<div class="stat-row four">
+  const fb = ep ? fbHTML(feedback({ st: 'done', s }, ep.sess, ep.plan)) : '';
+  return `${fb ? `<div class="cd-fb">${fb}</div>` : ''}<div class="stat-row four">
       <div class="stat"><div class="stat-v">${fmtClock(dur)}</div><div class="stat-l">${t('duration')}</div></div>
       <div class="stat"><div class="stat-v">${esc(s.dist ? distText(sp, s.dist) : '—')}</div><div class="stat-l">${t('cdDist')}</div></div>
       <div class="stat"><div class="stat-v">${esc(pace ? pace.v : '—')}</div><div class="stat-l">${esc(pace ? pace.u : paceLabel(sp))}</div></div>
@@ -63,7 +70,21 @@ function draftNew(sport, key, idx) {
   const it = idx != null && idx !== '' ? planFor(keyTs(k)).items[+idx] : null;
   const pl = it && it.t === 'cardio' ? it : null;
   const sp = SPORTS.includes(sport) ? sport : (pl && pl.sport) || 'run';
-  return { id: null, sport: sp, name: (pl && pl.label) || '', goal: (pl && pl.label) || '', date: k, time: k === today ? hhmm(Date.now()) : '18:00', h: '', m: '', s: '', dist: '', hr: '', kcal: '', feel: 0, note: '' };
+  return { id: null, sport: sp, name: (pl && pl.label) || '', goal: (pl && pl.label) || '', date: k, time: k === today ? hhmm(Date.now()) : '18:00', h: '', m: '', s: '', dist: '', hr: '', hrMax: '', test: '', kcal: '', feel: 0, note: '', ep: null, isTest: false };
+}
+
+// Training uit een duurschema loggen: sport, naam en geplande duur staan al klaar
+function draftEp(pid, sid) {
+  const plan = planById(pid);
+  const ps = plan && findSess(plan, sid);
+  if (!ps) return null;
+  const d = draftNew(SPORTS.includes(enSport(ps)) ? enSport(ps) : 'run');
+  d.ep = epKey(pid, sid);
+  d.isTest = !!ps.test;
+  d.name = ps.title && ps.title.length <= 40 ? ps.title : '';
+  d.goal = `${t('enWeekN', { n: ps.week.n })} · ${minsTxt(ps)} min${ps.title ? ' · ' + ps.title : ''}`;
+  if (ps.minutes) { d.h = ps.minutes >= 60 ? String(Math.floor(ps.minutes / 60)) : ''; d.m = String(ps.minutes % 60); }
+  return d;
 }
 
 function draftFrom(s) {
@@ -78,6 +99,8 @@ function draftFrom(s) {
     h: h ? String(h) : '', m: m || h ? String(m) : '', s: d % 60 ? String(d % 60) : '',
     dist: s.dist ? (sp === 'swim' ? String(Math.round(s.dist)) : fmtNum(s.dist / 1000)) : '',
     hr: s.hr ? String(s.hr) : '', kcal: s.kcal ? String(s.kcal) : '', feel: s.feel || 0, note: s.note || '',
+    hrMax: s.hrMax ? String(s.hrMax) : '', test: s.testPace ? fmtPace(s.testPace) : '', ep: s.ep || null,
+    isTest: !!(epOf(s) && epOf(s).sess.test) || !!s.testPace,
   };
 }
 
@@ -88,7 +111,10 @@ const paceNow = () => paceText(cd.sport, distM(), durMs());
 registerView('cardio', (a, b, c, d) => {
   if (!cd || cdFor !== location.hash) {
     if (a === 'new') cd = draftNew(b, c, d);
-    else {
+    else if (a === 'ep') {
+      cd = draftEp(b, c);
+      if (!cd) return notFound();
+    } else {
       const s = S.sessions.find((x) => x.id === a && isCardio(x));
       if (!s) return notFound();
       cd = draftFrom(s);
@@ -120,6 +146,10 @@ registerView('cardio', (a, b, c, d) => {
         <label><span class="field-l">${t('cdHr')}</span><span class="cd-unit">${inp('hr', 'numeric', '—', 'maxlength="3"')}<i>bpm</i></span></label>
         <label><span class="field-l">${t('cdKcal')}</span><span class="cd-unit">${inp('kcal', 'numeric', '—', 'maxlength="4"')}<i>kcal</i></span></label>
       </div>
+      ${cd.ep || cd.hrMax ? `<div class="cd-two">
+        <label><span class="field-l">${t('cdHrMax')}</span><span class="cd-unit">${inp('hrMax', 'numeric', '—', 'maxlength="3"')}<i>bpm</i></span></label>
+        ${cd.isTest && cd.sport === 'run' ? `<label><span class="field-l">${t('cdTestPace')}</span><span class="cd-unit">${inp('test', 'decimal', '8:15', 'maxlength="5"')}<i>/km</i></span></label>` : '<div></div>'}
+      </div>${cd.isTest && cd.sport === 'run' ? `<p class="hint cd-test-hint">${t('cdTestHint')}</p>` : ''}` : ''}
       <div class="field-l">${t('cdFeel')}</div>
       <div class="cd-feel">${[1, 2, 3, 4, 5].map((n) => `<button class="${cd.feel === n ? 'on' : ''}" data-a="cdFeel" data-n="${n}"><b>${n}</b><small>${esc(feelText(n))}</small></button>`).join('')}</div>
       <label class="field"><span>${t('cdNote')}</span><textarea rows="3" data-in="cdF" data-f="note" maxlength="500" placeholder="${esc(t('cdNotePh'))}">${esc(cd.note)}</textarea></label>
@@ -158,6 +188,8 @@ A.cdSave = async () => {
   if (!cd) return;
   const dur = durMs();
   if (dur <= 0) { toast(t('cdNeedTime'), 'warn'); return; }
+  const testPace = cd.test && cd.test.trim() ? parsePace(cd.test) : null;
+  if (cd.test && cd.test.trim() && !testPace) { toast(t('cdTestBad'), 'warn'); return; }
   const today = dayKey(Date.now());
   const date = /^\d{4}-\d{2}-\d{2}$/.test(cd.date) ? (cd.date > today ? today : cd.date) : today;
   const [y, mo, da] = date.split('-').map(Number);
@@ -182,11 +214,28 @@ A.cdSave = async () => {
     note: cd.note.trim(),
     goal: cd.goal || null,
   };
+  if (cd.ep) s.ep = cd.ep;
+  if (cd.ep || cd.hrMax) s.hrMax = int(cd.hrMax);
+  if (testPace) s.testPace = testPace; else delete s.testPace;
   const isNew = !cd.id;
+  const fromPlan = !!cd.ep && isNew;
   cd = null;
   cdFor = '';
+  // Gewone cardio die past bij een open training uit je duurschema: vragen of hij erbij hoort
+  if (isNew && !s.ep) {
+    const m = openMatch(s.sport, s.end);
+    if (m) {
+      const yes = await choose({
+        title: t('enLinkQ'),
+        text: `${m.plan.title} · ${t('enWeekN', { n: m.sess.week.n })}: ${sportName(s.sport)} ${minsTxt(m.sess)} min${m.sess.title ? ' · ' + m.sess.title : ''}`,
+        options: [{ label: t('enLinkYes'), value: true, primary: true }, { label: t('enLinkNo'), value: false }],
+      });
+      if (yes) s.ep = epKey(m.plan.id, m.sess.id);
+    }
+  }
   await putSession(s);
   toast(t('saved'), 'check');
-  if (isNew) go('session/' + s.id, true);
+  if (fromPlan) back('home');
+  else if (isNew) go('session/' + s.id, true);
   else back('session/' + s.id);
 };

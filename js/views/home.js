@@ -10,6 +10,8 @@ import { actionSheet, choose, confirmDialog, openSheet, closeSheet, toast } from
 import { markManual, offerSaveLoc } from '../gymloc.js';
 import { planStrip } from './plan.js';
 import './cardio.js';
+import { enduMode } from '../endu.js';
+import { modeTitle, enduView, enduMini } from './endu.js';
 
 function tplCard(tpl, gid) {
   const names = tpl.items.map((it) => exName(resolveEx(tpl, it, gid)));
@@ -40,12 +42,14 @@ function emptyCard(other) {
 }
 
 registerView('home', () => {
+  if (enduMode()) return enduView(); // Duursport: schema's voor hardlopen, fietsen en zwemmen (views/endu.js)
   const gym = curGym();
   const gid = gym ? gym.id : null;
   const tpls = S.templates.filter((x) => !x.gymId || x.gymId === gid);
   const other = otherTpls(gid).length;
-  return `<header class="big-head"><h1>${t('tabTraining')}</h1><button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
+  return `<header class="big-head">${modeTitle()}<button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
     ${planStrip()}
+    ${enduMini()}
     <button class="gym-chip" data-a="homeGym">${icon('pin')}<span>${esc(gym ? gym.name : t('chooseGym'))}</span>${icon('chevD', 'sm')}</button>
     <div class="start-row"><button class="btn secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmptyShort')}</span></button><button class="btn secondary start-cardio" data-a="logCardio">${icon('run')}<span>${t('cdLogShort')}</span></button></div>
     <div class="section-head"><h2>${t('workouts')}</h2>

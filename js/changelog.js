@@ -1,8 +1,19 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.18.0';
+export const VERSION = '1.19.0';
 
 export const CHANGES = [
+  {
+    v: '1.19.0',
+    date: '2026-12-17',
+    go: { to: 'profile', label: ['Naar Profiel', 'Go to Profile'] },
+    items: [
+      ['Nieuw: Duursport. Zet het aan in Profiel, dan wissel je op Training tussen Gym en Duur.', 'New: Endurance. Turn it on in Profile, then switch between Gym and Endurance on Training.'],
+      ['In Duur zie je je schema voor hardlopen, fietsen en zwemmen: je volgende training met hartslagzone en afstand, alle weken per fase, je voortgang en je vaste rondjes.', 'Endurance shows your running, cycling and swimming plan: your next session with heart-rate zone and distance, all weeks by phase, your progress and your usual loops.'],
+      ['Een nieuw schema importeer je met hulp van Claude: kopieer de opdracht, stuur hem met je schema naar Claude en plak het antwoord in Gymbie.', 'Import a new plan with help from Claude: copy the prompt, send it to Claude with your plan and paste the reply into Gymbie.'],
+      ['Wat je doet wordt een gewone cardiotraining, dus het staat ook in je historie en je statistieken.', 'What you do becomes a normal cardio session, so it also shows in your history and stats.'],
+    ],
+  },
   {
     v: '1.18.0',
     date: '2026-12-16',

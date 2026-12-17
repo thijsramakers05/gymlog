@@ -16,6 +16,9 @@ export const S = {
   meals: [],     // vaste maaltijden
   routines: [],  // weekschema's (of cycli): { id, name, mode: 'week'|'cycle', days: [[plan-items]], on, from, start }
   planDays: {},  // losse aanpassingen per dag: { 'JJJJ-MM-DD': { items: [...] } }
+  endPlans: [],  // duurschema's (hardlopen, fietsen, zwemmen), zie endu.js
+  endMarks: {},  // overgeslagen trainingen uit een duurschema: { '<schema>|<training>': { st, date } }
+  endu: {},      // duursport-instellingen: { on, active, runPaceSec, bikeKmh, swimPaceSec, routes }
 };
 
 export const DEFAULT_SETTINGS = {
@@ -29,8 +32,8 @@ export const DEFAULT_SETTINGS = {
   seeded: false,
 };
 
-const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals', 'routines', 'planDays'];
-const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true, planDays: true };
+const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu'];
+const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true, planDays: true, endMarks: true, endu: true };
 let db = null;
 
 const wrap = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });

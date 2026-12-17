@@ -15,6 +15,7 @@ import { isIOS, isAndroid } from '../device.js';
 import { showInstallRow } from '../install.js';
 import { geoOk, locOf, autoOn, forgetGym } from '../gymloc.js';
 import { cardioSports, cardioWeeks, sportName } from '../plan.js';
+import { enduOn, enduSet, setEnduMode } from '../endu.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -249,6 +250,7 @@ registerView('profile', () => {
       <button class="list-row" data-a="setRest">${icon('timer')}<span class="lr-main">${t('defaultRest')}</span><span class="muted">${fmtRest(S.settings.rest)}</span></button>
       <button class="list-row" data-a="setStep">${icon('sliders')}<span class="lr-main">${t('defaultStep')}</span><span class="muted">${fmtNum(S.settings.step)} kg</span></button>
       <button class="list-row" data-a="toggleWake">${icon('phone')}<span class="lr-main">${t('keepAwake')}</span><span class="switch ${S.settings.wakeLock ? 'on' : ''}"></span></button>
+      <button class="list-row" data-a="toggleEndu">${icon('route')}<span class="lr-main">${t('enduSetting')}<small>${t('enduSettingSub')}</small></span><span class="switch ${enduOn() ? 'on' : ''}"></span></button>
     </div>
     ${notifSection()}
     <h2 class="list-h">${t('backup')}</h2>
@@ -283,6 +285,13 @@ A.setLang = (el) => {
 };
 A.togglePrevGym = () => { S.settings.prevByGym = !S.settings.prevByGym; persist('settings'); render(); };
 A.toggleWake = () => { S.settings.wakeLock = !S.settings.wakeLock; persist('settings'); render(); };
+A.toggleEndu = async () => {
+  const on = !enduOn();
+  await enduSet({ on });
+  if (!on) setEnduMode(false);
+  render();
+  if (on) toast(t('enduOnToast'), 'check');
+};
 A.setRest = async () => {
   const sec = await pickRest(S.settings.rest, t('defaultRest'));
   if (sec) { S.settings.rest = sec; persist('settings'); render(); }
