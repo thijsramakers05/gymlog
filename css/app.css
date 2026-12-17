@@ -1493,3 +1493,4 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .g-made { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; color: var(--ok-text); }
 .g-btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 8px; }
 .card > .hint { margin: 10px 0 0; }
+.g-url { word-break: break-all; user-select: all; -webkit-user-select: all; }

@@ -99,11 +99,20 @@ function checkShortcut() {
     .catch(() => { shortcutOk = null; });
 }
 
+// Een web-app op het beginscherm van de iPhone kan geen bestanden downloaden: hij toonde het opdrachtbestand
+// als tekst (1.21.0). Daarom op de iPhone openen in Safari (x-safari-https://, iOS 17+); Safari biedt het
+// bestand aan als download en Opdrachten neemt het daarna over. Op andere toestellen een gewone download.
+function installButton() {
+  const file = new URL(SHORTCUT_URL, location.href);
+  const href = isIOS ? 'x-safari-' + file.href : file.href;
+  const show = file.host + file.pathname;
+  return `<a class="btn primary btn-block g-btn" href="${esc(href)}" ${isIOS ? '' : 'download="Gymbie-Garmin.shortcut"'}>${icon('download', 'sm')}<span>${t('gInstall')}</span></a>
+    ${isIOS ? `<p class="hint">${t('gInstallManual')} <b class="g-url">${esc(show)}</b></p>` : ''}`;
+}
+
 function setupSteps() {
   checkShortcut();
-  const install = shortcutOk
-    ? `<a class="btn primary btn-block g-btn" href="${SHORTCUT_URL}" target="_blank" rel="noopener">${icon('download', 'sm')}<span>${t('gInstall')}</span></a>`
-    : `<p class="hint">${t('gInstallSoon')}</p>`;
+  const install = shortcutOk ? installButton() : `<p class="hint">${t('gInstallSoon')}</p>`;
   const made = linkText
     ? `<div class="g-made">${icon('check', 'sm')}<span>${t('gMade')}</span></div>
        <button class="btn primary btn-block g-btn" data-a="gCopy">${icon('copy', 'sm')}<span>${t('gCopy')}</span></button>`

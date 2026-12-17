@@ -1,8 +1,16 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.21.0';
+export const VERSION = '1.21.1';
 
 export const CHANGES = [
+  {
+    v: '1.21.1',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin instellen', 'Set up Garmin'] },
+    items: [
+      ['Opdracht installeren voor Garmin werkt nu: de knop opent Safari, waar je de opdracht downloadt en toevoegt.', 'Installing the Garmin shortcut now works: the button opens Safari, where you download and add the shortcut.'],
+    ],
+  },
   {
     v: '1.21.0',
     date: '2026-12-17',
