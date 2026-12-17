@@ -116,7 +116,18 @@ begin
     src := case when jsonb_typeof(body) = 'array' then body
                 when jsonb_typeof(body -> 'activityList') = 'array' then body -> 'activityList'
                 else null end;
-    if src is null then raise exception 'Gymbie: geen activiteiten ontvangen (Garmin-sleutel?)' using errcode = '22023'; end if;
+    -- Geen lijst? Zeg wat er wel kwam (de gebruiker ziet dit in de melding van de opdracht; zonder waarden van
+    -- trainingen, alleen soort en veldnamen of Garmins foutmelding)
+    if src is null then
+      raise exception '%', 'Gymbie: geen lijst met trainingen ontvangen. ' || case
+        when jsonb_typeof(body) = 'object' and body ? 'activityId'
+          then 'Wel één losse training: de opdracht stuurt alleen de eerste door.'
+        when jsonb_typeof(body) = 'object'
+          then 'Garmin gaf: ' || coalesce(left(coalesce(body ->> 'message', body ->> 'error', body ->> 'errorMessage', body ->> 'detail', body ->> 'status'), 120) || ' ', '')
+            || '[' || coalesce((select string_agg(t.veld, ', ') from (select o.veld from jsonb_object_keys(body) as o(veld) limit 8) t), '') || ']'
+        else 'Kreeg ' || jsonb_typeof(body) || ': ' || left(body::text, 80)
+      end using errcode = '22023';
+    end if;
     select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'activityId', e.v -> 'activityId',
         'activityName', left(e.v ->> 'activityName', 80),
