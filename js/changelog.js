@@ -1,8 +1,16 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.21.4';
+export const VERSION = '1.21.5';
 
 export const CHANGES = [
+  {
+    v: '1.21.5',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin instellen', 'Set up Garmin'] },
+    items: [
+      ['Garmin: Gymbie weigerde de lijst met trainingen als niet elke training dezelfde gegevens had (bijvoorbeeld een loop met afstand en een krachttraining zonder). De nieuwe opdracht lost dat op. Verwijder je oude opdracht en installeer hem opnieuw via Opdracht installeren.', 'Garmin: Gymbie refused the list of workouts when not every workout had the same data (for example a run with distance and a strength workout without). The new shortcut fixes this. Delete your old shortcut and install it again via Install shortcut.'],
+    ],
+  },
   {
     v: '1.21.4',
     date: '2026-12-17',
