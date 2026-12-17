@@ -8,6 +8,8 @@ import { lineChart } from '../charts.js';
 import { dayKey, keyTs, cardioDur } from '../plan.js';
 import * as E from '../endu.js';
 import { actionSheet, choose, confirmDialog, openSheet, updateSheet, closeSheet, sheetEl, toast } from '../ui.js';
+import { connected as garminConnected } from '../garmin.js';
+import { recoveryCard, garminNotice, runSync } from './garmin.js';
 
 const TABS = ['next', 'schema', 'progress', 'routes'];
 let sub = (() => { try { const v = localStorage.getItem('gymbie-endu-tab'); return TABS.includes(v) ? v : 'next'; } catch (e) { return 'next'; } })();
@@ -74,6 +76,7 @@ export function enduView() {
       <div class="empty-btns"><button class="btn primary" data-a="enImport">${icon('upload', 'sm')} ${t('enImport')}</button><button class="btn secondary" data-a="enPrompt">${icon('copy', 'sm')} ${t('enPromptBtn')}</button></div></div>
       <p class="hint">${t('enEmptyHow')}</p>`;
   }
+  if (garminConnected()) setTimeout(() => runSync(), 300); // nieuwe trainingen uit Garmin (hoogstens eens per kwartier)
   const idx = E.logIndex(plan.id);
   const tabs = `<div class="seg en-tabs">${TABS.map((v) => `<button class="${sub === v ? 'on' : ''}" data-a="enTab" data-v="${v}">${t('enTab_' + v)}</button>`).join('')}</div>`;
   let body;
@@ -90,7 +93,7 @@ function viewNext(plan, idx) {
   const next = E.nextOpen(plan, idx);
   const cw = E.calendarWeek(plan);
   const doneN = all.filter((s) => (idx.get(s.id) || {}).st === 'done').length;
-  let h = planCard(plan, idx, all, next, cw, doneN);
+  let h = garminNotice() + planCard(plan, idx, all, next, cw, doneN);
   if (!next) {
     return h + `<div class="card"><h3 class="en-h3">${t('enFinished')}</h3><p class="muted small">${t('enFinishedText', { n: all.length, done: doneN })}</p>
       <div class="en-actions"><button class="btn secondary small" data-a="enTab" data-v="progress">${t('enTab_progress')}</button><button class="btn secondary small" data-a="enImport">${icon('upload', 'sm')} ${t('enNewPlan')}</button></div></div>`;
@@ -100,6 +103,7 @@ function viewNext(plan, idx) {
     h += `<div class="warn-box en-behind">${icon('warn', 'sm')}<div><b>${t(d === 1 ? 'enBehind1' : 'enBehindN', { n: d })}</b> ${t('enBehindText', { n: cw.n })}
       <div><button class="btn small secondary" data-a="enSkipMissed">${t('enSkipMissed')}</button></div></div></div>`;
   }
+  h += recoveryCard();
   h += sessionCard(next, plan, idx, { hero: true });
   const after = all.filter((s) => !idx.has(s.id) && s.id !== next.id).slice(0, 2);
   if (after.length) h += `<div class="card"><h3 class="en-h3">${t('enAfter')}</h3><div class="en-minis">${after.map((s) => miniRow(s)).join('')}</div></div>`;
@@ -603,12 +607,15 @@ A.enMenu = async () => {
     options: [
       { label: t('enImport'), value: 'imp', icon: 'upload' },
       { label: t('enPromptBtn'), value: 'prompt', icon: 'copy', sub: t('enPromptSub') },
+      garminConnected() ? { label: t('gFetchNow'), value: 'gfetch', icon: 'watch' } : { label: t('gConnectMenu'), value: 'garmin', icon: 'watch', sub: t('gConnectMenuSub') },
       ...(list.length > 1 ? [{ label: t('enOtherPlan'), value: 'pick', icon: 'list' }] : []),
       ...(plan ? [{ label: t('enDeletePlan'), value: 'del', icon: 'trash', danger: true }] : []),
     ],
   });
   if (v === 'imp') A.enImport();
   else if (v === 'prompt') A.enPrompt();
+  else if (v === 'gfetch') runSync({ manual: true });
+  else if (v === 'garmin') go('garmin');
   else if (v === 'pick') {
     const id = await actionSheet({ title: t('enOtherPlan'), options: list.map((p) => ({ label: p.title, value: p.id, icon: 'route', checked: plan && p.id === plan.id })) });
     if (id) { await E.enduSet({ active: id }); render({ y: 0 }); }

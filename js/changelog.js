@@ -1,14 +1,24 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.19.0';
+export const VERSION = '1.20.0';
 
 export const CHANGES = [
   {
+    v: '1.20.0',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin koppelen', 'Connect Garmin'] },
+    items: [
+      ['Koppel je Garmin: je runs, ritten en zwemtrainingen komen vanzelf in Gymbie en worden afgevinkt in je duurschema.', 'Connect your Garmin: your runs, rides and swims show up in Gymbie automatically and are ticked off in your endurance plan.'],
+      ['Herstel-check in Duur: je HRV van afgelopen nacht en je rusthartslag laten zien of je vandaag beter rustig aan doet.', 'Recovery check in Endurance: last night’s HRV and your resting heart rate show whether to take it easy today.'],
+      ['Alle instellingen staan nu bij elkaar onder Profiel › Instellingen.', 'All settings are now together under Profile › Settings.'],
+    ],
+  },
+  {
     v: '1.19.0',
     date: '2026-12-17',
-    go: { to: 'profile', label: ['Naar Profiel', 'Go to Profile'] },
+    go: { to: 'settings', label: ['Naar Instellingen', 'Go to Settings'] },
     items: [
-      ['Nieuw: Duursport. Zet het aan in Profiel, dan wissel je op Training tussen Gym en Duur.', 'New: Endurance. Turn it on in Profile, then switch between Gym and Endurance on Training.'],
+      ['Nieuw: Duursport. Zet het aan in Profiel › Instellingen, dan wissel je op Training tussen Gym en Duur.', 'New: Endurance. Turn it on in Profile › Settings, then switch between Gym and Endurance on Training.'],
       ['In Duur zie je je schema voor hardlopen, fietsen en zwemmen: je volgende training met hartslagzone en afstand, alle weken per fase, je voortgang en je vaste rondjes.', 'Endurance shows your running, cycling and swimming plan: your next session with heart-rate zone and distance, all weeks by phase, your progress and your usual loops.'],
       ['Een nieuw schema importeer je met hulp van Claude: kopieer de opdracht, stuur hem met je schema naar Claude en plak het antwoord in Gymbie.', 'Import a new plan with help from Claude: copy the prompt, send it to Claude with your plan and paste the reply into Gymbie.'],
       ['Wat je doet wordt een gewone cardiotraining, dus het staat ook in je historie en je statistieken.', 'What you do becomes a normal cardio session, so it also shows in your history and stats.'],

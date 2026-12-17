@@ -19,7 +19,7 @@ function tileHTML(p, on, dark) {
 registerView('colors', () => {
   const th = theme();
   const dark = isDark(th);
-  return `${navBar({ title: t('thColors'), backTo: 'profile' })}
+  return `${navBar({ title: t('thColors'), backTo: 'settings' })}
     <h2 class="list-h">${t('thMode')}</h2>
     <div class="seg th-seg">${MODES.map((m) => `<button class="${th.mode === m ? 'on' : ''}" data-a="thMode" data-m="${m}">${t(MODE_KEY[m])}</button>`).join('')}</div>
     <h2 class="list-h">${t('thPalette')}</h2>

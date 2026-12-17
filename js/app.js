@@ -24,6 +24,7 @@ import './views/food.js';
 import './views/profile.js';
 import './views/import.js';
 import './views/colors.js';
+import { initGarmin } from './views/garmin.js';
 import { applyTheme } from './theme.js';
 
 function bindEvents() {
@@ -112,6 +113,7 @@ async function init() {
     go(path);
   });
   ensurePush();
+  initGarmin(); // nieuwe trainingen uit Garmin ophalen (alleen als er op dit toestel een sleutel staat)
 }
 
 init().catch((e) => {

@@ -13,6 +13,7 @@ import { myId } from '../cloud.js';
 import { commentsSection, afterComments, commentCount, togetherLine, togetherOwn, tagFriends } from './social.js';
 import { isCardio, sportOf, sportName } from '../plan.js';
 import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
+import { ignoreGarmin } from '../garmin.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -192,9 +193,10 @@ A.sessMenu = async (el) => {
     if (c === 'edit') go('cardio/' + s.id);
     else if (c === 'together') tagFriends(s);
     else if (c === 'del') {
-      const ok = await confirmDialog({ title: t('deleteSessionQ'), text: t('deleteCardioText'), ok: t('delete'), danger: true });
+      const ok = await confirmDialog({ title: t('deleteSessionQ'), text: s.garminId ? t('deleteGarminText') : t('deleteCardioText'), ok: t('delete'), danger: true });
       if (!ok) return;
       await deleteSession(s.id);
+      if (s.garminId) await ignoreGarmin(s.garminId); // niet opnieuw ophalen uit Garmin
       back('history');
     }
     return;

@@ -16,6 +16,7 @@ import { showInstallRow } from '../install.js';
 import { geoOk, locOf, autoOn, forgetGym } from '../gymloc.js';
 import { cardioSports, cardioWeeks, sportName } from '../plan.js';
 import { enduOn, enduSet, setEnduMode } from '../endu.js';
+import { garminSub } from './garmin.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -240,17 +241,38 @@ registerView('profile', () => {
     <div class="list-card">
       <button class="list-row" data-a="go" data-to="account">${icon('cloud')}<span class="lr-main">${cloud.loggedIn() ? esc(cloud.userEmail()) : t('accountLogin')}<small data-sync-status>${esc(cloud.loggedIn() ? cloud.statusText() : t('accountLoginSub'))}</small></span>${icon('chevR', 'sm muted')}</button>
     </div>
-    <h2 class="list-h">${t('settings')}</h2>
+    <div class="list-card">
+      <button class="list-row" data-a="go" data-to="settings">${icon('gear')}<span class="lr-main">${t('settings')}<small>${t('settingsSub')}</small></span>${icon('chevR', 'sm muted')}</button>
+      <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
+      ${showInstallRow() ? `<button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>` : ''}
+      ${isAndroid ? `<button class="list-row" data-a="fbReport">${icon('chat')}<span class="lr-main">${t('fbReport')}<small>${t('fbReportSub')}</small></span>${icon('chevR', 'sm muted')}</button>` : ''}
+    </div>
+    ${!cloud.loggedIn() && !(lastBackup && Date.now() - lastBackup < 14 * 864e5) ? `<p class="hint">${t('backupHintProfile')}</p>` : ''}
+    <p class="muted center small pad">Gymbie ${VERSION}</p>`;
+}, { tab: 'profile' });
+
+// Alle instellingen op één eigen scherm (1.20.0), zodat Profiel rustig blijft
+registerView('settings', () => {
+  const lastBackup = S.settings.lastBackup;
+  return `${navBar({ title: t('settings'), backTo: 'profile' })}
+    <h2 class="list-h">${t('setGeneral')}</h2>
     <div class="list-card">
       <button class="list-row" data-a="go" data-to="colors">${icon('palette')}<span class="lr-main">${t('thColors')}<small>${themeSummary()}</small></span>${icon('chevR', 'sm muted')}</button>
+      <div class="list-row"><span class="ic-wrap">${icon('globe')}</span><span class="lr-main">${t('language')}</span><div class="seg small inline"><button class="${S.settings.lang === 'nl' ? 'on' : ''}" data-a="setLang" data-l="nl">NL</button><button class="${S.settings.lang === 'en' ? 'on' : ''}" data-a="setLang" data-l="en">EN</button></div></div>
+    </div>
+    <h2 class="list-h">${t('setGym')}</h2>
+    <div class="list-card">
       <button class="list-row" data-a="go" data-to="gyms">${icon('pin')}<span class="lr-main">${t('gyms')}</span><span class="muted">${S.gyms.length}</span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row" data-a="go" data-to="import">${icon('upload')}<span class="lr-main">${t('importSchedule')}</span>${icon('chevR', 'sm muted')}</button>
-      <div class="list-row"><span class="ic-wrap">${icon('globe')}</span><span class="lr-main">${t('language')}</span><div class="seg small inline"><button class="${S.settings.lang === 'nl' ? 'on' : ''}" data-a="setLang" data-l="nl">NL</button><button class="${S.settings.lang === 'en' ? 'on' : ''}" data-a="setLang" data-l="en">EN</button></div></div>
       <button class="list-row" data-a="togglePrevGym">${icon('pin')}<span class="lr-main">${t('prevByGym')}<small>${t('prevByGymSub')}</small></span><span class="switch ${S.settings.prevByGym ? 'on' : ''}"></span></button>
       <button class="list-row" data-a="setRest">${icon('timer')}<span class="lr-main">${t('defaultRest')}</span><span class="muted">${fmtRest(S.settings.rest)}</span></button>
       <button class="list-row" data-a="setStep">${icon('sliders')}<span class="lr-main">${t('defaultStep')}</span><span class="muted">${fmtNum(S.settings.step)} kg</span></button>
       <button class="list-row" data-a="toggleWake">${icon('phone')}<span class="lr-main">${t('keepAwake')}</span><span class="switch ${S.settings.wakeLock ? 'on' : ''}"></span></button>
+    </div>
+    <h2 class="list-h">${t('setEndu')}</h2>
+    <div class="list-card">
       <button class="list-row" data-a="toggleEndu">${icon('route')}<span class="lr-main">${t('enduSetting')}<small>${t('enduSettingSub')}</small></span><span class="switch ${enduOn() ? 'on' : ''}"></span></button>
+      <button class="list-row" data-a="go" data-to="garmin">${icon('watch')}<span class="lr-main">Garmin<small>${esc(garminSub())}</small></span>${icon('chevR', 'sm muted')}</button>
     </div>
     ${notifSection()}
     <h2 class="list-h">${t('backup')}</h2>
@@ -260,9 +282,6 @@ registerView('profile', () => {
     </div>
     ${lastBackup && Date.now() - lastBackup < 14 * 864e5 ? '' : `<p class="hint">${t('backupHint')}</p>`}
     <div class="list-card">
-      <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
-      ${showInstallRow() ? `<button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>` : ''}
-      ${isAndroid ? `<button class="list-row" data-a="fbReport">${icon('chat')}<span class="lr-main">${t('fbReport')}<small>${t('fbReportSub')}</small></span>${icon('chevR', 'sm muted')}</button>` : ''}
       <button class="list-row danger" data-a="wipeAll">${icon('trash')}<span class="lr-main">${t('wipeAll')}</span></button>
     </div>
     <p class="muted center small pad">Gymbie ${VERSION}</p>`;
