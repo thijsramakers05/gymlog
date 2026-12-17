@@ -1,8 +1,16 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.21.2';
+export const VERSION = '1.21.3';
 
 export const CHANGES = [
+  {
+    v: '1.21.3',
+    date: '2026-12-17',
+    go: { to: 'garmin', label: ['Garmin instellen', 'Set up Garmin'] },
+    items: [
+      ['Garmin: plak je per ongeluk je oude koppeltekst in het sleutelveld, dan haalt Gymbie de oude code er nu zelf uit. Zo krijg je altijd een koppeltekst die werkt.', 'Garmin: if you paste your old link text into the key field by mistake, Gymbie now removes the old code itself, so you always get a link text that works.'],
+    ],
+  },
   {
     v: '1.21.2',
     date: '2026-12-17',

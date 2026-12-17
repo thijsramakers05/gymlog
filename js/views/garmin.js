@@ -171,7 +171,9 @@ registerView('garmin', () => {
 A.gSetup = () => { setup = true; render(); };
 A.gMake = async (el) => {
   const inp = document.getElementById('g-key');
-  const key = inp ? inp.value.replace(/\s+/g, '') : '';
+  // Plakt iemand een oude koppeltekst in plaats van alleen de sleutel, dan de oude ophaalcode eruit halen
+  // (anders stuurt de opdracht twee codes mee en weigert Gymbie de trainingen bij stap 4/4).
+  const key = inp ? inp.value.replace(/GYM-[0-9A-Fa-f]{24}/gi, '').replace(/\s+/g, '') : '';
   if (key.length < 20) { toast(t(key ? 'gKeyShort' : 'gKeyEmpty'), 'warn'); return; }
   if (making) return;
   if (G.connected()) {
