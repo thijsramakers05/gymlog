@@ -125,7 +125,12 @@ begin
     returning g.drops_hour into n;
   if n > 60 then raise exception 'Gymbie: te vaak, probeer het later' using errcode = '54000'; end if;
 
-  -- De opdracht stuurt alles als lijst ([…], zie make-shortcut.ps1). Was Garmins antwoord een omhulsel
+  -- De opdracht stuurt {"gymbie": […]}: een kale lijst weigert Supabase (PostgREST) al vóór deze functie met
+  -- "All object keys must match" als niet alle trainingen dezelfde velden hebben (gezien 2026-12-17).
+  if jsonb_typeof(body) = 'object' and body ? 'gymbie' then
+    body := body -> 'gymbie';
+  end if;
+  -- Daarbinnen zit alles als lijst ([…], zie make-shortcut.ps1). Was Garmins antwoord een omhulsel
   -- (bv. {"hrvSummaries": […]}), dan komt dat als lijst met één item binnen: uitpakken.
   if jsonb_typeof(body) = 'array' and jsonb_array_length(body) = 1 and jsonb_typeof(body -> 0) = 'object'
      and (body -> 0) ?| array['activityList', 'hrvSummaries', 'data', 'dailySummaries'] then
