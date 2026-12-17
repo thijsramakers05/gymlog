@@ -6,8 +6,9 @@
 <meta name="robots" content="noindex">
 <title>Gymbie-Garmin installeren</title>
 <!-- Gymbie opent deze pagina in Safari (vanuit de app op het beginscherm kan de iPhone niets downloaden).
-     De knop haalt het ondertekende opdrachtbestand op en biedt het aan als download (download-attribuut),
-     zodat Safari het niet als tekst toont. Daarna opent de gebruiker het via Downloads in Opdrachten. -->
+     De knop wijst naar het ondertekende opdrachtbestand op raw.githubusercontent.com: daar downloadt Safari het
+     echt (op gymbie.github.io zelf toonde Safari het als tekst, en een blob-download gaf op de iPhone geen bruikbaar
+     bestand; getest door de gebruiker op 2026-12-17). Daarna opent de gebruiker het via Downloads in Opdrachten. -->
 <style>
   :root { color-scheme: light dark; --bg: #f2f2f7; --card: #fff; --text: #0c0c0d; --muted: #6b6b73; --accent: #f26b0f; }
   @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1c1c1e; --text: #f5f5f6; --muted: #a1a1aa; --accent: #ff7a1a; } }
@@ -18,28 +19,23 @@
   .sub { color: var(--muted); margin: 0 0 18px; }
   .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
   ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
-  .btn { display: block; text-align: center; text-decoration: none; width: 100%; border-radius: 14px; padding: 15px; font-weight: 600; font-size: 17px; line-height: 1.2; background: var(--accent); color: #fff; margin: 4px 0 14px; word-break: normal; }
-  .btn:active { opacity: .8; } .btn.wait { opacity: .55; pointer-events: none; }
-  .st { min-height: 1.4em; color: var(--muted); font-size: 14px; margin: -6px 0 10px; }
-  .st.ok { color: #1f9d55; } .st.bad { color: #d93025; }
+  .btn { display: block; text-align: center; text-decoration: none; width: 100%; border-radius: 14px; padding: 15px; font-weight: 600; font-size: 17px; line-height: 1.2; background: var(--accent); color: #fff; margin: 4px 0 16px; }
+  .btn:active { opacity: .8; }
   .small { color: var(--muted); font-size: 14px; }
-  a { color: var(--accent); font-weight: 600; word-break: break-all; }
 </style>
 </head>
 <body>
 <main>
-  <h1 id="h"></h1>
+  <h1 id="h">Gymbie-Garmin installeren</h1>
   <p class="sub" id="sub"></p>
   <div class="card">
-    <a class="btn wait" id="dl" href="#"></a>
-    <p class="st" id="st"></p>
+    <a class="btn" id="dl" href="https://raw.githubusercontent.com/gymbie/gymbie.github.io/main/garmin/Gymbie-Garmin.shortcut">Download de opdracht</a>
     <ol>
       <li id="s1"></li>
       <li id="s2"></li>
       <li id="s3"></li>
     </ol>
   </div>
-  <p class="small"><span id="alt"></span> <a id="raw" href="https://raw.githubusercontent.com/gymbie/gymbie.github.io/main/garmin/Gymbie-Garmin.shortcut">raw.githubusercontent.com/…/Gymbie-Garmin.shortcut</a></p>
   <p class="small" id="back"></p>
 </main>
 <script>
@@ -47,43 +43,23 @@
   var en = /[?&]l=en\b/.test(location.search) || (!/[?&]l=nl\b/.test(location.search) && !/^nl/i.test(navigator.language || ''));
   var T = en ? {
     h: 'Install Gymbie-Garmin', sub: 'This shortcut fetches your Garmin data on your iPhone and hands it to Gymbie.',
-    dl: 'Download the shortcut', busy: 'Getting ready…', ok: 'Choose Download if Safari asks.', bad: 'Getting it ready didn’t work. Use the link at the bottom.',
+    dl: 'Download the shortcut',
     s1: 'Tap the button above and choose Download.',
     s2: 'Tap the arrow (downloads) next to the address bar at the top, then Gymbie-Garmin. You can also find it in the Files app under Downloads.',
     s3: 'Shortcuts opens: choose Add Shortcut and paste your link text from Gymbie.',
-    alt: 'Nothing happens? Open this link instead:', back: 'Done? Go back to Gymbie for the next steps (run it once, then automate it).'
+    back: 'Done? Go back to Gymbie for the next steps (run it once, then automate it).'
   } : {
     h: 'Gymbie-Garmin installeren', sub: 'Deze opdracht haalt je Garmin-gegevens op met je iPhone en geeft ze aan Gymbie.',
-    dl: 'Download de opdracht', busy: 'Even klaarzetten…', ok: 'Kies Download als Safari erom vraagt.', bad: 'Klaarzetten lukte niet. Gebruik de link onderaan.',
+    dl: 'Download de opdracht',
     s1: 'Tik op de knop hierboven en kies Download.',
     s2: 'Tik bovenin naast het adres op het pijltje (downloads) en daarna op Gymbie-Garmin. Je vindt hem ook in de app Bestanden, bij Downloads.',
     s3: 'Opdrachten opent: kies Voeg opdracht toe en plak je koppeltekst uit Gymbie.',
-    alt: 'Gebeurt er niets? Open dan deze link:', back: 'Klaar? Ga terug naar Gymbie voor de laatste stappen (één keer uitvoeren en automatiseren).'
+    back: 'Klaar? Ga terug naar Gymbie voor de laatste stappen (één keer uitvoeren en automatiseren).'
   };
   document.documentElement.lang = en ? 'en' : 'nl';
   document.title = T.h;
-  ['h', 'sub', 's1', 's2', 's3', 'alt', 'back'].forEach(function (k) { document.getElementById(k).textContent = T[k]; });
-  var btn = document.getElementById('dl');
-  var st = document.getElementById('st');
-  var raw = document.getElementById('raw').href;
-  btn.textContent = T.busy;
-  // Bestand meteen ophalen, zodat de knop zelf een echte downloadlink is (Safari telt de tik dan als download)
-  fetch('Gymbie-Garmin.shortcut', { cache: 'no-store' })
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
-    .then(function (b) {
-      btn.href = URL.createObjectURL(new Blob([b], { type: 'application/octet-stream' }));
-      btn.setAttribute('download', 'Gymbie-Garmin.shortcut');
-      btn.textContent = T.dl;
-      btn.className = 'btn';
-      btn.addEventListener('click', function () { st.className = 'st ok'; st.textContent = T.ok; });
-    })
-    .catch(function () {
-      btn.href = raw;
-      btn.textContent = T.dl;
-      btn.className = 'btn';
-      st.className = 'st bad';
-      st.textContent = T.bad;
-    });})();
+  ['h', 'sub', 'dl', 's1', 's2', 's3', 'back'].forEach(function (k) { document.getElementById(k).textContent = T[k]; });
+})();
 </script>
 </body>
 </html>
