@@ -1,8 +1,17 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.21.5';
+export const VERSION = '1.22.0';
 
 export const CHANGES = [
+  {
+    v: '1.22.0',
+    date: '2026-12-17',
+    items: [
+      ['Duurschema: staat een training bij de verkeerde, tik dan in je schema op de training en kies Andere training kiezen. Je ziet al je trainingen van die sport in die week en tikt de goede aan; de vorige komt weer open te staan.', 'Endurance plan: if a session is linked to the wrong one, tap it in your plan and choose Choose another session. You see all your sessions of that sport that week and tap the right one; the previous one becomes open again.'],
+      ['Garmin koppelt slimmer: niet meer de eerste open training van de week, maar de training op dezelfde dag of met de duur die het best past.', 'Garmin links smarter: no longer the first open session of the week, but the one on the same day or with the closest duration.'],
+      ['Vrienden: bij Voor jou zie je eerst de 3 nieuwste meldingen. Tik op Toon meer om de rest te zien.', 'Friends: For you first shows the 3 newest notifications. Tap Show more to see the rest.'],
+    ],
+  },
   {
     v: '1.21.5',
     date: '2026-12-17',

@@ -15,6 +15,7 @@ const TABS = ['next', 'schema', 'progress', 'routes'];
 let sub = (() => { try { const v = localStorage.getItem('gymbie-endu-tab'); return TABS.includes(v) ? v : 'next'; } catch (e) { return 'next'; } })();
 let openSid = null; // training die nu in een venster openstaat
 let confirmKey = null;
+let pickSid = null; // training waarvoor je nu kiest welke gelogde training erbij hoort (1.22.0)
 
 const loc = () => (S.settings.lang === 'en' ? 'en-GB' : 'nl-NL');
 const dShort = (ts) => new Date(ts).toLocaleDateString(loc(), { day: 'numeric', month: 'short' });
@@ -179,8 +180,8 @@ function sessionCard(sess, plan, idx, { hero = false } = {}) {
     ${w.note && w.note !== sess.test ? `<p class="en-note">${t('enThisWeek')}: ${esc(w.note)}</p>` : ''}
     ${phase && phase.focus && hero ? `<p class="en-note">${esc(t('enPhase', { n: pi + 1, name: phase.name }))}: ${esc(phase.focus)}</p>` : ''}
     ${guideHTML(sp, plan, hero)}
-    ${l ? logSumHTML(l, sess, plan) : linkHTML(sess)}
-    ${actionsHTML(sess, l)}
+    ${l ? logSumHTML(l, sess, plan) : pickSid === sess.id ? '' : linkHTML(sess, plan)}
+    ${pickSid === sess.id ? pickHTML(sess, plan, !!(l && l.s)) : actionsHTML(sess, l)}
   </article>`;
 }
 
@@ -305,12 +306,31 @@ function logSumHTML(l, sess, plan) {
   </div>`;
 }
 
-// Al gelogde cardio (bijv. via de Cardio-knop in Gym) die bij deze training kan horen
-function linkHTML(sess) {
-  const c = E.linkCandidates(sess);
-  if (!c.length) return '';
+// Eén gelogde training om te koppelen; staat hij nu bij een andere training, dan zie je welke (en verplaats je hem)
+function candRow(sess, x) {
   const sp = E.enSport(sess);
-  return `<div class="en-linkbox"><span class="en-lbl">${t('enLinkHint')}</span>${c.map((s) => `<button class="en-mini" data-a="enLink" data-sid="${esc(sess.id)}" data-id="${s.id}"><span class="en-dot sp-${sp}">${icon(sp, 'sm')}</span><span class="lr-main"><b>${esc(s.name)}</b><small>${esc([dWeek(s.end || s.start), `${Math.round(cardioDur(s) / 60000)} min`, s.hr ? s.hr + ' bpm' : ''].filter(Boolean).join(' · '))}</small></span><span class="link small">${t('enLinkBtn')}</span></button>`).join('')}</div>`;
+  const s = x.s;
+  const sub = [dWeek(s.end || s.start), `${Math.round(cardioDur(s) / 60000)} min`, s.hr ? s.hr + ' bpm' : ''].filter(Boolean).join(' · ');
+  const now = x.other ? `<small class="en-now">${esc(t('enNowAt', { what: `${t('enWeekN', { n: x.other.sess.week.n })} · ${E.enSportName(x.other.sess)} ${E.minsTxt(x.other.sess)} min` }))}</small>` : '';
+  return `<button class="en-mini" data-a="enLink" data-sid="${esc(sess.id)}" data-id="${s.id}"><span class="en-dot sp-${sp}">${icon(sp, 'sm')}</span><span class="lr-main"><b>${esc(s.name)}</b><small>${esc(sub)}</small>${now}</span><span class="link small">${t(x.other ? 'enMoveBtn' : 'enLinkBtn')}</span></button>`;
+}
+
+// Al gelogde cardio (bijv. via de Cardio-knop in Gym of van Garmin) die bij deze open training kan horen.
+// Staat er een bij een andere training van die week, dan een knop om hem hierheen te halen.
+function linkHTML(sess, plan) {
+  const c = E.linkCandidates(sess, plan);
+  if (!c.length) return '';
+  const free = c.filter((x) => !x.other);
+  return `<div class="en-linkbox">${free.length ? `<span class="en-lbl">${t('enLinkHint')}</span>${free.map((x) => candRow(sess, x)).join('')}` : ''}
+    ${free.length < c.length ? `<button class="link small en-pick-link" data-a="enPick" data-sid="${esc(sess.id)}">${t('enPickWrong')}</button>` : ''}</div>`;
+}
+
+// Kiezen welke gelogde training bij deze training hoort (alle trainingen van die sport in die week)
+function pickHTML(sess, plan, linked) {
+  const c = E.linkCandidates(sess, plan);
+  return `<div class="en-linkbox en-pick"><span class="en-lbl">${t('enPickHint')}</span>
+    ${c.length ? c.map((x) => candRow(sess, x)).join('') : `<p class="en-why">${t('enPickEmpty')}</p>`}
+    <div class="en-actions">${linked ? `<button class="btn ghost small" data-a="enPickNone" data-sid="${esc(sess.id)}">${t('enPickNone')}</button>` : ''}<button class="btn secondary small" data-a="enPickCancel">${t('cancel')}</button></div></div>`;
 }
 
 function actionsHTML(sess, l) {
@@ -324,7 +344,7 @@ function actionsHTML(sess, l) {
   }
   if (l.s) {
     const conf = confirmKey === 'unlink:' + sess.id;
-    return `<div class="en-actions"><button class="btn secondary small" data-a="enOpenSess" data-id="${l.s.id}">${t('enViewSession')}</button><button class="btn ghost small ${conf ? 'danger' : ''}" data-a="enUnlink" data-sid="${sid}" data-id="${l.s.id}">${t(conf ? 'enUnlinkSure' : 'enUnlink')}</button></div>`;
+    return `<div class="en-actions"><button class="btn secondary small" data-a="enOpenSess" data-id="${l.s.id}">${t('enViewSession')}</button><button class="btn secondary small" data-a="enPick" data-sid="${sid}">${t('enPickOther')}</button><button class="btn ghost small ${conf ? 'danger' : ''}" data-a="enUnlink" data-sid="${sid}" data-id="${l.s.id}">${t(conf ? 'enUnlinkSure' : 'enUnlink')}</button></div>`;
   }
   return `<div class="en-actions"><button class="btn ghost small" data-a="enUnmark" data-sid="${sid}">${t('enNotDone')}</button></div>`;
 }
@@ -342,7 +362,7 @@ A.enOpen = (el) => {
   const html = sheetHTML(sid);
   if (!html) return;
   openSid = sid;
-  openSheet(html, { cls: 'en-sheet-wrap', onClose: () => { openSid = null; confirmKey = null; } });
+  openSheet(html, { cls: 'en-sheet-wrap', onClose: () => { openSid = null; confirmKey = null; pickSid = null; } });
 };
 function refresh() {
   render();
@@ -395,14 +415,26 @@ A.enOpenSess = (el) => {
   if (openSid && sheetEl()) closeSheet();
   go('session/' + el.dataset.id);
 };
+// Los van het schema (blijft in je historie). Bij Garmin ook het automatische doel ("Week 3 · 60 min") weg.
+async function unlinkSess(s) {
+  const ns = { ...s };
+  delete ns.ep;
+  if (ns.src === 'garmin') ns.goal = '';
+  await putSession(ns);
+}
 A.enLink = async (el) => {
   const c = ctx(el);
   const s = S.sessions.find((x) => x.id === el.dataset.id);
   if (!c || !s) return;
-  await putSession({ ...s, ep: E.epKey(c.plan.id, c.sess.id) });
+  const key = E.epKey(c.plan.id, c.sess.id);
+  const moved = !!E.epOf(s); // stond bij een andere training: die is daarna weer open
+  // Wat hier eerst bij hoorde, raakt los
+  for (const o of S.sessions.filter((x) => x.ep === key && x.id !== s.id)) await unlinkSess(o);
+  await putSession({ ...s, ep: key, ...(s.src === 'garmin' ? { goal: E.epGoal(c.sess) } : {}) });
   // Een eerdere markering (overgeslagen) is nu niet meer nodig
-  if ((S.endMarks || {})[E.epKey(c.plan.id, c.sess.id)]) await E.setMark(c.plan.id, c.sess.id, null);
-  toast(t('enLinked'), 'check');
+  if ((S.endMarks || {})[key]) await E.setMark(c.plan.id, c.sess.id, null);
+  pickSid = null;
+  toast(t(moved ? 'enMoved' : 'enLinked'), 'check');
   refresh();
 };
 A.enUnlink = async (el) => {
@@ -411,9 +443,26 @@ A.enUnlink = async (el) => {
   confirmKey = null;
   const s = S.sessions.find((x) => x.id === el.dataset.id);
   if (!s) return;
-  const ns = { ...s };
-  delete ns.ep;
-  await putSession(ns);
+  await unlinkSess(s);
+  toast(t('enUnlinked'));
+  refresh();
+};
+// Kiezen welke gelogde training bij deze training hoort
+A.enPick = (el) => {
+  pickSid = el.dataset.sid;
+  confirmKey = null;
+  refresh();
+};
+A.enPickCancel = () => {
+  pickSid = null;
+  refresh();
+};
+A.enPickNone = async (el) => {
+  const c = ctx(el);
+  pickSid = null;
+  if (!c) { refresh(); return; }
+  const key = E.epKey(c.plan.id, c.sess.id);
+  for (const o of S.sessions.filter((x) => x.ep === key)) await unlinkSess(o);
   toast(t('enUnlinked'));
   refresh();
 };

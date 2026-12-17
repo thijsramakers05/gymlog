@@ -106,6 +106,8 @@ export function sessDate(s) {
 }
 export const nextOpen = (plan, idx) => sessionsOf(plan).find((s) => !idx.has(s.id)) || null;
 export const minsTxt = (s) => (s.minutes ? (s.maxMinutes && s.maxMinutes > s.minutes ? `${s.minutes}–${s.maxMinutes}` : `${s.minutes}`) : '–');
+// Doel-tekst op een Garmin-sessie die aan een training hangt ("Week 3 · 60 min")
+export const epGoal = (s) => `${t('enWeekN', { n: s.week.n })} · ${minsTxt(s)} min`;
 
 // Gedane trainingen (nieuwste eerst), met de bijbehorende cardiosessie
 export function doneList(plan, idx) {
@@ -204,26 +206,52 @@ export function feedback(l, sess, plan) {
   return out;
 }
 
-// Cardiosessies die nog niet bij een schema horen en bij deze training kunnen passen (zelfde sport, in die week)
-export function linkCandidates(sess) {
+// Cardiosessies van dezelfde sport in die week die bij deze training kunnen horen (1.22.0): nog los, of nu gekoppeld
+// aan een andere training van hetzelfde schema (dan verplaats je hem). Geeft [{ s, other }]; other = { plan, sess }
+// waar hij nu bij hoort, of null. Losse eerst, dan op datum.
+export function linkCandidates(sess, plan) {
   const sp = enSport(sess);
   if (!isCardioSport(sp)) return [];
   const w = sess.week;
   const from = isISO(w.start) ? keyTs(w.start) : addDays(startOfDay(Date.now()), -7);
   const to = isISO(w.end) ? addDays(keyTs(w.end), 1) : Date.now() + DAY;
-  return S.sessions.filter((s) => isCardio(s) && !s.ep && !s.imported && sportOf(s) === sp && s.start >= from && s.start < to).slice(0, 3);
+  const key = plan ? epKey(plan.id, sess.id) : null;
+  const out = [];
+  for (const s of S.sessions) {
+    if (!isCardio(s) || s.imported || sportOf(s) !== sp || s.start < from || s.start >= to) continue;
+    if (s.ep && s.ep === key) continue;
+    const other = s.ep ? epOf(s) : null; // null bij een verdwenen schema: telt als los
+    if (other && (!plan || other.plan.id !== plan.id)) continue; // hoort bij een ander schema: laten staan
+    out.push({ s, other });
+  }
+  return out.sort((a, b) => (a.other ? 1 : 0) - (b.other ? 1 : 0) || a.s.start - b.s.start).slice(0, 6);
 }
 
-// De eerste open training van deze sport in de huidige (of een eerdere) week: voor "Hoort dit bij je schema?"
-export function openMatch(sport, ts) {
+// Hoe goed een open training past bij een sessie op tijdstip ts van mins minuten (lager = beter).
+// Zelfde dag (als het schema vaste dagen heeft) en lang genoeg wint; anders telt elke dag ernaast als 10 minuten verschil.
+function matchScore(s, ts, mins) {
+  const d = sessDate(s);
+  const dayDiff = d ? Math.abs(Math.round((startOfDay(ts) - startOfDay(d)) / DAY)) : null;
+  const lo = s.minutes || 0;
+  const hi = Math.max(s.maxMinutes || lo, lo);
+  const durDiff = mins && lo ? (mins < lo ? lo - mins : mins > hi ? mins - hi : 0) : 0;
+  if (dayDiff === 0 && (!mins || !lo || mins >= lo * 0.5)) return -1e6 + durDiff;
+  return durDiff + (dayDiff == null ? 15 : dayDiff * 10);
+}
+
+// De open training van deze sport in die week die het best past (voor Garmin en "Hoort dit bij je schema?").
+// Tot 1.22.0 was dat gewoon de eerste open training van de week, ook als je een andere bedoelde.
+export function openMatch(sport, ts, mins = null) {
   if (!enduOn()) return null;
   const plan = activePlan();
   if (!plan) return null;
   const idx = logIndex(plan.id);
   const k = dayKey(ts);
-  const sess = sessionsOf(plan).find((s) => !idx.has(s.id) && enSport(s) === sport
+  const open = sessionsOf(plan).filter((s) => !idx.has(s.id) && enSport(s) === sport
     && isISO(s.week.start) && s.week.start <= k && k <= s.week.end);
-  return sess ? { plan, sess } : null;
+  if (!open.length) return null;
+  const best = open.map((s, i) => ({ s, i, sc: matchScore(s, ts, mins) })).sort((a, b) => a.sc - b.sc || a.i - b.i)[0];
+  return { plan, sess: best.s };
 }
 
 // ---------- Inlezen ----------

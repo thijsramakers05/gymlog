@@ -223,7 +223,7 @@ A.cdSave = async () => {
   cdFor = '';
   // Gewone cardio die past bij een open training uit je duurschema: vragen of hij erbij hoort
   if (isNew && !s.ep) {
-    const m = openMatch(s.sport, s.end);
+    const m = openMatch(s.sport, s.start, Math.round((s.end - s.start) / 60000));
     if (m) {
       const yes = await choose({
         title: t('enLinkQ'),

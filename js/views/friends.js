@@ -107,7 +107,12 @@ function feedCard(uidF, s) {
   </div>`;
 }
 
-// Voor jou: verzoeken om samen te trainen, kudos en reacties (nieuwste eerst; nieuwe zijn vetgedrukt)
+// Voor jou: verzoeken om samen te trainen, kudos en reacties (nieuwste eerst; nieuwe zijn vetgedrukt).
+// Sinds 1.22.0 eerst de 3 nieuwste kudos/reacties, met "Toon … meer" om uit te klappen (tot 20).
+// Verzoeken om samen te trainen staan er altijd, want daar moet je iets mee.
+const FY_SHORT = 3;
+const FY_LONG = 20;
+let fyOpen = false;
 let seenView = null; // { k, c, until }: nieuwe meldingen blijven even vet nadat je ze gezien hebt
 function markSeen() {
   if (fr.unseenKudos() === 0 && fr.unseenComments() === 0) return;
@@ -120,11 +125,18 @@ function forYouHTML() {
   const seenK = fresh ? seenView.k : fr.kudosSeenAt();
   const seenC = fresh ? seenView.c : fr.commentsSeenAt();
   const inv = fr.togetherIn();
-  const items = [
+  const all = [
     ...fr.R.list.map((k) => ({ type: 'k', at: Date.parse(k.created_at), k })),
     ...fr.CI.list.map((c) => ({ type: 'c', at: Date.parse(c.created_at), c })),
-  ].sort((a, b) => b.at - a.at).slice(0, 8);
-  if (!items.length && !inv.length) return '';
+  ].sort((a, b) => b.at - a.at).slice(0, FY_LONG);
+  if (!all.length && !inv.length) return '';
+  const items = fyOpen ? all : all.slice(0, FY_SHORT);
+  const hidden = all.slice(items.length);
+  const hiddenNew = hidden.filter((x) => x.at > (x.type === 'k' ? seenK : seenC)).length;
+  const more = all.length > FY_SHORT
+    ? `<button class="list-row fy-more" data-a="fyToggle" aria-expanded="${fyOpen}">${fyOpen ? esc(t('fyLess'))
+      : `${esc(t('fyMore', { n: hidden.length }))}${hiddenNew ? ` <span class="fy-new">${esc(t('fyMoreNew', { n: hiddenNew }))}</span>` : ''}`}${icon('chevD', 'sm muted fy-chev')}</button>`
+    : '';
   const invRows = inv.map((g) => `<div class="list-row tog-in">${avatar(g.a_user)}<span class="lr-main">${esc(t('togetherInviteRow', { name: g.other_name || '?' }))}<small>${esc(g.a_name || 'Workout')} · ${esc(relDay(g.a_start))} ${fmtTime(g.a_start)}</small></span>
       <button class="btn small primary" data-a="togAccept" data-id="${g.id}">${t('togetherConfirm')}</button><button class="icon-btn" data-a="togDecline" data-id="${g.id}" aria-label="${t('togetherDecline')}">${icon('x', 'sm')}</button></div>`).join('');
   const rows = items.map((x) => {
@@ -147,8 +159,12 @@ function forYouHTML() {
       <span class="kudos-ic">${icon('chat', 'sm')}</span>
       <span class="lr-main">${esc(head)}<small class="clip">“${esc(c.body)}”</small><small>${where ? esc(where) + ' · ' : ''}${esc(ago(x.at))}</small></span>${isNew ? '<i class="new-dot"></i>' : ''}</button>`;
   }).join('');
-  return `<h2 class="list-h">${t('forYou')}</h2><div class="list-card">${invRows}${rows}</div>`;
+  return `<h2 class="list-h">${t('forYou')}</h2><div class="list-card">${invRows}${rows}${more}</div>`;
 }
+A.fyToggle = () => {
+  fyOpen = !fyOpen;
+  render();
+};
 
 A.togAccept = async (el) => {
   const g = fr.togetherIn().find((x) => x.id === +el.dataset.id);

@@ -160,11 +160,11 @@ async function addActivities(list) {
     .sort((a, b) => a.start - b.start);
   const added = [];
   for (const s of fresh) {
-    const m = E.openMatch(s.sport, s.start);
+    const m = E.openMatch(s.sport, s.start, (s.end - s.start) / 60000);
     // Alleen koppelen als hij minstens de helft van de geplande tijd duurde
     if (m && (!m.sess.minutes || (s.end - s.start) / 60000 >= m.sess.minutes * 0.5)) {
       s.ep = E.epKey(m.plan.id, m.sess.id);
-      s.goal = `${t('enWeekN', { n: m.sess.week.n })} · ${E.minsTxt(m.sess)} min`;
+      s.goal = E.epGoal(m.sess);
       if ((S.endMarks || {})[s.ep]) await E.setMark(m.plan.id, m.sess.id, null);
     } else if (!importAll()) {
       continue;
