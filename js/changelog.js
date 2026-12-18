@@ -1,8 +1,18 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.22.0';
+export const VERSION = '1.23.0';
 
 export const CHANGES = [
+  {
+    v: '1.23.0',
+    date: '2026-12-18',
+    go: { to: 'food', label: ['Naar Voeding', 'Go to Food'] },
+    items: [
+      ['Voeding: maak je eigen maaltijden, zoals Kipwraps met 100 g kip en 1 wrap per portie. Ga naar Toevoegen › Maaltijden › Nieuwe maaltijd.', 'Food: make your own meals, like chicken wraps with 100 g chicken and 1 wrap per serving. Go to Add › Meals › New meal.'],
+      ['Bij het toevoegen kies je het aantal porties: bij 2 porties rekent Gymbie alles keer twee. Kook je een hele pan? Zet bij de maaltijd hoeveel porties het geeft.', 'When adding, choose the number of servings: at 2 servings Gymbie doubles everything. Cooking a whole pan? Set how many servings it makes.'],
+      ['Snel kcal heeft nu een portie en een aantal: vul de waarden in voor 1 portie en Gymbie rekent het totaal uit.', 'Quick kcal now has a serving and a count: enter the values for 1 serving and Gymbie works out the total.'],
+    ],
+  },
   {
     v: '1.22.0',
     date: '2026-12-17',

@@ -933,6 +933,26 @@ button.fd-res:active, .fd-res button.fd-row-main:active { background: var(--surf
 .fd-res .icon-btn { margin-right: -8px; }
 .fd-res-k { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .fd-res-k small { font-size: 11px; font-weight: 500; color: var(--text-3); }
+/* Maaltijden met porties (1.23.0) */
+.fd-ml-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); }
+.fd-res .fd-ml-pick .fd-th { margin-left: -2px; }
+.ml-step { display: flex; align-items: center; gap: 8px; }
+.ml-step .fd-am-in { width: 92px; flex: none; text-align: center; padding: 0 6px; }
+.ml-step .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); flex: none; }
+.ml-step-l { font-size: 17px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
+.ml-parts { background: var(--surface-2); border-radius: 12px; padding: 4px 12px; margin-bottom: 12px; }
+.ml-part { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14.5px; border-bottom: 0.5px solid var(--line); }
+.ml-part:last-child { border-bottom: 0; }
+.ml-part span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ml-part b { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ml-empty { padding: 8px 0 10px; margin: 0; }
+.ml-sum { display: flex; flex-direction: column; gap: 8px; }
+.ml-sum-row > div { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; color: var(--text-2); margin-top: 2px; }
+.ml-sum-row b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+.ml-sum-row .m-p { color: var(--m-p); } .ml-sum-row .m-c { color: var(--m-c); } .ml-sum-row .m-f { color: var(--m-f); }
+.qa-per { margin: 4px 0 -2px; }
+.qa-tot { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--accent-text); text-align: center; }
+.qa-tot:empty { display: none; }
 .fd-am-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
 .fd-am-head > div { flex: 1; min-width: 0; }
 .fd-am-head .sheet-title { margin-bottom: 2px; text-align: left; }

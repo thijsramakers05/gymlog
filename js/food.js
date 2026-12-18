@@ -154,15 +154,79 @@ export function makeEntry(food, { amt, por, meal }) {
     t: Date.now(),
   };
 }
-// Snel toevoegen: alleen kcal (en eventueel macro's)
-export function quickEntry({ name, kcal, p, c, f, meal }) {
+// Snel toevoegen: kcal (en eventueel macro's) voor 1 portie, keer het aantal porties (count).
+// por = naam van de portie ("1 bord", "250 g"), per = waarden voor 1 portie. Regels van vóór 1.23.0: amt 0, geen per.
+export function quickEntry({ name, kcal, p, c, f, meal, por, count }) {
+  const k = count > 0 ? count : 1;
+  const v = (x) => (x == null ? null : r1(x));
+  const per = { kcal: r1(kcal || 0), p: v(p), c: v(c), f: v(f) };
+  const tot = (x) => (x == null ? null : r1(x * k));
   return {
-    id: uid(), food: null, name: name || '', brand: '', src: 'quick', unit: 'g', meal, amt: 0, por: null, g: 0,
-    n: { kcal: r1(kcal || 0), p: p == null ? null : r1(p), c: c == null ? null : r1(c), sug: null, f: f == null ? null : r1(f), sat: null, fib: null, salt: null },
+    id: uid(), food: null, name: name || '', brand: '', src: 'quick', unit: 'g', meal, amt: k, por: por ? { name: por, g: 0 } : null, g: 0,
+    per,
+    n: { kcal: tot(per.kcal), p: tot(per.p), c: tot(per.c), sug: null, f: tot(per.f), sat: null, fib: null, salt: null },
     t: Date.now(),
   };
 }
+// Waarden voor 1 portie van een snelle regel (oude regels: de hele regel is 1 portie)
+export const quickPer = (e) => e.per || { kcal: e.n.kcal, p: e.n.p, c: e.n.c, f: e.n.f };
+export const quickCount = (e) => (e.per && e.amt > 0 ? e.amt : 1);
 export const entryName = (e) => (S.settings.lang === 'en' && e.nameEn ? e.nameEn : e.name);
+
+// ---------- Maaltijden (recepten met porties) ----------
+// S.meals: { id, name, serves, items, used?, last? }. items = dagboekregels van de ingrediënten (makeEntry of
+// quickEntry) voor het hele recept; serves = hoeveel porties dat is (standaard 1, ook voor maaltijden van vóór 1.23.0).
+// In het dagboek wordt een maaltijd één regel: src 'meal', amt = aantal porties, parts = de ingrediënten voor die porties.
+export const mealServes = (ml) => (ml && ml.serves > 0 ? ml.serves : 1);
+function roundN(n) {
+  const o = {};
+  for (const k of NUTR) o[k] = n[k] == null ? null : k === 'salt' ? r2(n[k]) : r1(n[k]);
+  return o;
+}
+// Regel (of ingrediënt) keer factor k: grammen, aantal en voedingswaarden
+export function scaleEntry(e, k) {
+  const n = {};
+  for (const key of NUTR) n[key] = e.n && e.n[key] != null ? e.n[key] * k : null;
+  return { ...e, amt: r2((e.amt || 0) * k), g: r1((e.g || 0) * k), n: roundN(n) };
+}
+// Ingrediënt in een dagboekregel: zonder id, eetmoment en tijd
+const partOf = (e) => {
+  const { id, meal, t, ...rest } = e; // eslint-disable-line no-unused-vars
+  return rest;
+};
+function totalsOf(parts) {
+  const n = {};
+  for (const k of NUTR) {
+    const vals = parts.map((x) => x.n && x.n[k]).filter((x) => x != null);
+    n[k] = vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+  }
+  if (n.kcal == null) n.kcal = 0;
+  return roundN(n);
+}
+// Ingrediënten voor een aantal porties: uit een maaltijd (ml) of uit een bestaande dagboekregel (entry)
+export function mealParts(src, portions) {
+  if (src.src === 'meal') return (src.parts || []).map((p) => scaleEntry(p, src.amt > 0 ? portions / src.amt : 1));
+  return (src.items || []).map((e) => scaleEntry(partOf(e), portions / mealServes(src)));
+}
+export function mealTotals(src, portions) { return totalsOf(mealParts(src, portions)); }
+export function mealEntry(src, portions, meal) {
+  const parts = mealParts(src, portions);
+  return {
+    id: uid(), food: null, mealId: src.src === 'meal' ? src.mealId : src.id, name: src.name, brand: '', src: 'meal', unit: 'g', meal,
+    amt: portions, por: null, g: r1(parts.reduce((a, p) => a + (p.g || 0), 0)), n: totalsOf(parts), parts, t: Date.now(),
+  };
+}
+// Een maaltijd in het dagboek terug naar losse ingrediënten (bijv. om een eetmoment als maaltijd op te slaan)
+export const flattenEntries = (items) => items.flatMap((e) => (e.src === 'meal' && Array.isArray(e.parts)
+  ? e.parts.map((p) => ({ ...p, id: uid(), meal: e.meal, t: e.t }))
+  : [e]));
+export const mealById = (id) => S.meals.find((m) => m.id === id);
+export function saveMeal(ml) {
+  const i = S.meals.findIndex((x) => x.id === ml.id);
+  if (i >= 0) S.meals[i] = ml; else S.meals.push(ml);
+  persist('meals');
+  return ml;
+}
 
 // Onthouden wat je het laatst at (voor "recent" en als standaardhoeveelheid)
 export function markUsed(food, amt, por) {
