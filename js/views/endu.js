@@ -93,10 +93,11 @@ function viewNext(plan, idx) {
   const all = E.sessionsOf(plan);
   const next = E.nextOpen(plan, idx);
   const cw = E.calendarWeek(plan);
-  const doneN = all.filter((s) => (idx.get(s.id) || {}).st === 'done').length;
-  let h = garminNotice() + planCard(plan, idx, all, next, cw, doneN);
+  const cnt = E.planCount(plan, idx);
+  const doneN = all.filter((s) => !s.opt && (idx.get(s.id) || {}).st === 'done').length;
+  let h = garminNotice() + planCard(plan, idx, all, next, cw, doneN, cnt);
   if (!next) {
-    return h + `<div class="card"><h3 class="en-h3">${t('enFinished')}</h3><p class="muted small">${t('enFinishedText', { n: all.length, done: doneN })}</p>
+    return h + `<div class="card"><h3 class="en-h3">${t('enFinished')}</h3><p class="muted small">${t('enFinishedText', { n: cnt.total, done: doneN })}${cnt.optDone ? ' ' + esc(t('enOptExtra', { n: cnt.optDone })) : ''}</p>
       <div class="en-actions"><button class="btn secondary small" data-a="enTab" data-v="progress">${t('enTab_progress')}</button><button class="btn secondary small" data-a="enImport">${icon('upload', 'sm')} ${t('enNewPlan')}</button></div></div>`;
   }
   if (cw && next.week.n < cw.n) {
@@ -106,22 +107,24 @@ function viewNext(plan, idx) {
   }
   h += recoveryCard();
   h += sessionCard(next, plan, idx, { hero: true });
-  const after = all.filter((s) => !idx.has(s.id) && s.id !== next.id).slice(0, 2);
+  // Optionele trainingen uit een week die al voorbij is laten we weg (die zijn niet "gemist")
+  const tk = E.todayKey();
+  const after = all.filter((s) => !idx.has(s.id) && s.id !== next.id && !(s.opt && E.isISO(s.week.end) && s.week.end < tk)).slice(0, 2);
   if (after.length) h += `<div class="card"><h3 class="en-h3">${t('enAfter')}</h3><div class="en-minis">${after.map((s) => miniRow(s)).join('')}</div></div>`;
   const last = E.doneList(plan, idx).find((x) => x.l.st === 'done');
   if (last) h += `<div class="card"><h3 class="en-h3">${t('enLastDone')}</h3>${miniRow(last.s, last.l)}${fbHTML(E.feedback(last.l, last.s, plan))}</div>`;
   return h;
 }
 
-function planCard(plan, idx, all, next, cw, doneN) {
+function planCard(plan, idx, all, next, cw, doneN, cnt) {
   const sports = new Set(all.map((s) => E.enSport(s)));
   const cols = (plan.weeks || []).map((w) => {
     const cells = (w.sessions || []).map((s) => {
       const l = idx.get(s.id);
       const st = l ? (l.st === 'skip' ? 'skip' : 'done') : '';
       const sp = E.enSport(s);
-      const lbl = `${t('enWeekN', { n: w.n })} · ${E.enSportName(s)} ${E.minsTxt(s)} min${l ? ' · ' + t(st === 'skip' ? 'enSkipped' : 'planDone') : ''}`;
-      return `<button class="en-cell sp-${sp} ${st} ${next && next.id === s.id ? 'next' : ''}" data-a="enOpen" data-sid="${esc(s.id)}" aria-label="${esc(lbl)}"></button>`;
+      const lbl = `${t('enWeekN', { n: w.n })} · ${E.enSportName(s)} ${E.minsTxt(s)} min${s.opt ? ' · ' + t('enOpt') : ''}${l ? ' · ' + t(st === 'skip' ? 'enSkipped' : 'planDone') : ''}`;
+      return `<button class="en-cell sp-${sp} ${st}${s.opt ? ' opt' : ''} ${next && next.id === s.id ? 'next' : ''}" data-a="enOpen" data-sid="${esc(s.id)}" aria-label="${esc(lbl)}"></button>`;
     }).join('');
     return `<div class="en-col ${cw && cw.n === w.n ? 'now' : ''}">${cells}<span class="en-col-n">${w.n}</span></div>`;
   }).join('');
@@ -129,9 +132,9 @@ function planCard(plan, idx, all, next, cw, doneN) {
     .map((sp) => `<span><i class="en-lg sp-${sp}"></i>${esc(E.enSportName({ sport: sp }))}</span>`).join('');
   return `<div class="card en-plan">
     <div class="en-plan-top"><div class="lr-main"><span class="en-eyebrow">${t('enYourPlan')}</span><b class="en-plan-title">${esc(plan.title)}</b>${plan.subtitle ? `<small>${esc(plan.subtitle)}</small>` : ''}</div>
-      <div class="en-count"><b>${doneN}</b><small>${t('enOfDone', { n: all.length })}</small></div></div>
+      <div class="en-count"><b>${doneN}</b><small>${t('enOfDone', { n: cnt.total })}</small>${cnt.optDone ? `<small class="en-count-opt">${esc(t('enOptPlus', { n: cnt.optDone }))}</small>` : ''}</div></div>
     <div class="en-map-wrap"><div class="en-map" style="--weeks:${(plan.weeks || []).length}">${cols}</div></div>
-    <div class="en-legend">${legend}<span><i class="en-lg skip"></i>${t('enSkipped')}</span><span><i class="en-lg next"></i>${t('enNext')}</span></div>
+    <div class="en-legend">${legend}${cnt.optTotal ? `<span><i class="en-lg opt"></i>${t('enOpt')}</span>` : ''}<span><i class="en-lg skip"></i>${t('enSkipped')}</span><span><i class="en-lg next"></i>${t('enNext')}</span></div>
     ${cw ? `<p class="en-today">${icon('calendar', 'xs')} ${esc(t('enTodayWeek', { day: dWeek(Date.now()), n: cw.n, range: fmtRange(cw.start, cw.end) }))}</p>` : ''}
   </div>`;
 }
@@ -148,7 +151,8 @@ function miniRow(s, l) {
     const date = E.sessDate(s);
     sub2 = [t('enWeekN', { n: s.week.n }), date ? dWeek(date) : s.week.start ? fmtRange(s.week.start, s.week.end) : '', s.test || ''].filter(Boolean).join(' · ');
   }
-  return `<button class="en-mini" data-a="enOpen" data-sid="${esc(s.id)}"><span class="en-dot sp-${sp}">${icon(E.enSportIcon(sp), 'sm')}</span><span class="lr-main"><b>${esc(E.enSportName(s))}${s.title && !l ? ' · ' + esc(s.title) : ''}</b><small>${esc(sub2)}</small></span><span class="en-mini-end">${E.minsTxt(s)}′</span></button>`;
+  if (s.opt && !l) sub2 = `${t('enOpt')} · ${sub2}`;
+  return `<button class="en-mini${s.opt ? ' opt' : ''}" data-a="enOpen" data-sid="${esc(s.id)}"><span class="en-dot sp-${sp}">${icon(E.enSportIcon(sp), 'sm')}</span><span class="lr-main"><b>${esc(E.enSportName(s))}${s.title && !l ? ' · ' + esc(s.title) : ''}</b><small>${esc(sub2)}</small></span><span class="en-mini-end">${E.minsTxt(s)}′</span></button>`;
 }
 
 // ---------- Eén training ----------
@@ -163,7 +167,8 @@ function sessionCard(sess, plan, idx, { hero = false } = {}) {
   const eyebrow = [hero ? t('enNextTraining') : null, t('enWeekN', { n: w.n }), w.start ? fmtRange(w.start, w.end) : null, phase ? phase.name : null].filter(Boolean).join(' · ');
   const tag = l ? (l.st === 'skip' ? `<span class="en-tag skip">${t('enSkipped')}</span>` : `<span class="en-tag done">${icon('check', 'xs')} ${esc(t('enDoneOn', { date: dShort(keyTs(l.date)) }))}</span>`) : '';
   return `<article class="card en-sess sp-${sp}${hero ? ' hero' : ''}">
-    <div class="en-sess-head"><span class="en-eyebrow">${esc(eyebrow)}</span>${sess.test ? `<span class="en-tag test">${esc(sess.test)}</span>` : ''}${tag}</div>
+    <div class="en-sess-head"><span class="en-eyebrow">${esc(eyebrow)}</span>${sess.opt ? `<span class="en-tag opt">${t('enOpt')}</span>` : ''}${sess.test ? `<span class="en-tag test">${esc(sess.test)}</span>` : ''}${tag}</div>
+    ${sess.opt && !l ? `<p class="en-note en-opt-note">${t('enOptNote')}</p>` : ''}
     <div class="en-sess-grid">
       <div class="en-sess-main">
         <div class="en-sport">${icon(E.enSportIcon(sp))}<span>${esc(E.enSportName(sess))}</span></div>
@@ -406,7 +411,7 @@ A.enSkipMissed = async () => {
   if (!cw) return;
   const idx = E.logIndex(plan.id);
   S.endMarks = { ...(S.endMarks || {}) };
-  E.sessionsOf(plan).filter((s) => s.week.n < cw.n && !idx.has(s.id)).forEach((s) => { S.endMarks[E.epKey(plan.id, s.id)] = { st: 'skip', date: E.todayKey() }; });
+  E.sessionsOf(plan).filter((s) => s.week.n < cw.n && !idx.has(s.id) && !s.opt).forEach((s) => { S.endMarks[E.epKey(plan.id, s.id)] = { st: 'skip', date: E.todayKey() }; });
   await persist('endMarks');
   toast(t('enFromWeek', { n: cw.n }));
   render();
@@ -494,7 +499,7 @@ function viewSchema(plan, idx) {
       const st = l ? (l.st === 'skip' ? 'skip' : 'done') : '';
       const sp = E.enSport(s);
       const day = s.day ? t('weekdaysShort').split(',')[s.day - 1] + ' ' : '';
-      return `<button class="en-chip sp-${sp} ${st} ${next && next.id === s.id ? 'next' : ''}" data-a="enOpen" data-sid="${esc(s.id)}">${icon(st === 'done' ? 'check' : E.enSportIcon(sp), 'xs')}${esc(day)}${esc(E.enSportName(s))} ${E.minsTxt(s)}${s.test ? ` <em>${esc(s.test)}</em>` : ''}</button>`;
+      return `<button class="en-chip sp-${sp} ${st}${s.opt ? ' opt' : ''} ${next && next.id === s.id ? 'next' : ''}" data-a="enOpen" data-sid="${esc(s.id)}">${icon(st === 'done' ? 'check' : E.enSportIcon(sp), 'xs')}${esc(day)}${esc(E.enSportName(s))} ${E.minsTxt(s)}${s.test ? ` <em>${esc(s.test)}</em>` : ''}${s.opt ? ` <em>${t('enOptShort')}</em>` : ''}</button>`;
     }).join('');
     const now = cw && cw.n === w.n;
     rows += `<div class="en-week ${now ? 'now' : ''}"><span class="en-wk-n">${w.n}</span><div class="lr-main">
@@ -507,9 +512,9 @@ function viewSchema(plan, idx) {
   if (list.length > 1) {
     h += `<h2 class="list-h">${t('enYourPlans')}</h2><div class="list-card">${list.map((p) => {
       const ix = E.logIndex(p.id);
-      const ss = E.sessionsOf(p);
-      const d = ss.filter((s) => (ix.get(s.id) || {}).st === 'done').length;
-      return `<div class="list-row">${icon('route')}<span class="lr-main">${esc(p.title)}<small>${esc(t('enOfDoneLong', { done: d, n: ss.length }))}</small></span>${p.id === plan.id ? `<span class="en-tag now">${t('planActive')}</span>` : `<button class="btn small secondary" data-a="enUsePlan" data-id="${esc(p.id)}">${t('enUse')}</button>`}</div>`;
+      const c = E.planCount(p, ix);
+      const d = E.sessionsOf(p).filter((s) => !s.opt && (ix.get(s.id) || {}).st === 'done').length;
+      return `<div class="list-row">${icon('route')}<span class="lr-main">${esc(p.title)}<small>${esc(t('enOfDoneLong', { done: d, n: c.total }) + (c.optDone ? ' ' + t('enOptPlus', { n: c.optDone }) : ''))}</small></span>${p.id === plan.id ? `<span class="en-tag now">${t('planActive')}</span>` : `<button class="btn small secondary" data-a="enUsePlan" data-id="${esc(p.id)}">${t('enUse')}</button>`}</div>`;
     }).join('')}</div>`;
   }
   return h;
@@ -528,8 +533,9 @@ function viewProgress(plan, idx) {
   const mins = withS.reduce((a, x) => a + cardioDur(x.l.s) / 60000, 0);
   const km = (sp) => withS.filter((x) => E.enSport(x.s) === sp).reduce((a, x) => a + (x.l.s.dist || 0) / 1000, 0);
   const has = (sp) => all.some((s) => E.enSport(s) === sp);
+  const cnt = E.planCount(plan, idx);
   const tiles = [
-    `<div class="stat"><div class="stat-v">${done.length}<small>/${all.length}</small></div><div class="stat-l">${t('enTrainingsDone')}</div></div>`,
+    `<div class="stat"><div class="stat-v">${done.length - cnt.optDone}<small>/${cnt.total}</small></div><div class="stat-l">${t('enTrainingsDone')}${cnt.optDone ? ' · ' + esc(t('enOptPlus', { n: cnt.optDone })) : ''}</div></div>`,
     `<div class="stat"><div class="stat-v">${Math.round(mins)}</div><div class="stat-l">${t('enMinutesTotal')}</div></div>`,
     ...['run', 'bike'].filter(has).map((sp) => `<div class="stat"><div class="stat-v">${E.fmtKm(km(sp))}</div><div class="stat-l">${t('enKm_' + sp)}</div></div>`),
     ...(has('swim') ? [`<div class="stat"><div class="stat-v">${fmtBig(km('swim') * 1000)}</div><div class="stat-l">${t('enM_swim')}</div></div>`] : []),
@@ -741,7 +747,8 @@ function previewHTML(normed) {
     const ss = E.sessionsOf(p);
     const n = {};
     ss.forEach((s) => { const sp = E.enSport(s); n[sp] = (n[sp] || 0) + 1; });
-    return Object.entries(n).map(([sp, c]) => `${c} ${E.enSportName({ sport: sp }).toLowerCase()}`).join(', ');
+    const nOpt = ss.filter((s) => s.opt).length;
+    return Object.entries(n).map(([sp, c]) => `${c} ${E.enSportName({ sport: sp }).toLowerCase()}`).join(', ') + (nOpt ? `; ${t('enOptCount', { n: nOpt })}` : '');
   };
   const nLogs = imp.logs.length;
   return `<div class="as-title">${t('enImpFound')}</div>

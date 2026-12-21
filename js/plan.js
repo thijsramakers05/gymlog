@@ -27,12 +27,23 @@ const dayDiff = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / DAY);
 export const weekDays = (ws) => Array.from({ length: 7 }, (_, i) => addDays(ws, i));
 
 // ---------- Routines ----------
-export const activeRoutine = () => S.routines.find((r) => r.on) || null;
+// Eenmalige week (1.24.0): routine met mode 'once' en week = maandag ('jjjj-mm-dd'). Geldt alleen die week,
+// vóór de vaste routine (losse dagaanpassingen gaan er nog steeds voor). Staat nooit "aan" als vaste routine.
+export const isOnce = (r) => !!r && r.mode === 'once';
+export const activeRoutine = () => S.routines.find((r) => r.on && !isOnce(r)) || null;
 export const routineById = (id) => S.routines.find((r) => r.id === id);
 const tplOf = (id) => S.templates.find((x) => x.id === id);
+const onceEnd = (r) => dayKey(addDays(keyTs(r.week), 6));
+export const onceOf = (week) => S.routines.find((r) => isOnce(r) && r.week === week) || null;
+export function onceFor(ts) {
+  const k = dayKey(ts);
+  return S.routines.find((r) => isOnce(r) && r.week && r.week <= k && k <= onceEnd(r)) || null;
+}
+// De routine die op een dag geldt: een eenmalige week, anders de vaste routine
+export const routineOn = (ts) => onceFor(ts) || activeRoutine();
 
 export function newRoutine(name) {
-  const first = !S.routines.length;
+  const first = !S.routines.some((r) => !isOnce(r));
   const today = dayKey(Date.now());
   const r = { id: uid(), name: name || t('routineDefName'), mode: 'week', days: [[], [], [], [], [], [], []], start: today, on: first };
   if (first) r.from = today;
@@ -46,6 +57,7 @@ export function newRoutine(name) {
 export function setActive(id) {
   const today = dayKey(Date.now());
   S.routines.forEach((r) => {
+    if (isOnce(r)) { r.on = false; return; }
     const on = r.id === id;
     if (on && !r.on) r.from = today;
     r.on = on;
@@ -98,7 +110,7 @@ export function routineItems(ts, r = activeRoutine()) {
   return i < 0 ? [] : r.days[i] || [];
 }
 // Dag vóór de routine aanstond: wel tonen wat er gepland zou staan, maar niet als "gemist"
-const beforeRoutine = (ts) => { const r = activeRoutine(); return !!(r && r.from && startOfDay(ts) < keyTs(r.from)); };
+const beforeRoutine = (ts) => { const r = routineOn(ts); return !!(r && r.from && startOfDay(ts) < keyTs(r.from)); };
 
 const valid = (items) => (items || []).filter((it) => (it.t === 'tpl' ? !!tplOf(it.id) : it.t === 'cardio'));
 const norm = (it) => {
@@ -109,17 +121,17 @@ const norm = (it) => {
 };
 const same = (a, b) => JSON.stringify(a.map(norm)) === JSON.stringify(b.map(norm));
 
-// Plan voor een dag: eigen aanpassing, anders de actieve routine
+// Plan voor een dag: eigen aanpassing, anders een eenmalige week, anders de actieve routine
 export function planFor(ts) {
   const o = S.planDays[dayKey(ts)];
   if (o) return { items: valid(o.items), custom: true, pre: false };
-  return { items: valid(routineItems(ts)), custom: false, pre: beforeRoutine(ts) };
+  return { items: valid(routineItems(ts, routineOn(ts))), custom: false, pre: beforeRoutine(ts) };
 }
 
 // Eén dag aanpassen. Gelijk aan de routine = de aanpassing weer weghalen.
 export function setDay(ts, items) {
   const k = dayKey(ts);
-  if (same(items, valid(routineItems(ts)))) delete S.planDays[k];
+  if (same(items, valid(routineItems(ts, routineOn(ts))))) delete S.planDays[k];
   else S.planDays[k] = { items: items.map(norm) };
   return persist('planDays');
 }
@@ -147,7 +159,37 @@ export function prunePlan() {
   for (const k of Object.keys(S.planDays)) if (k < lim) { delete S.planDays[k]; n++; }
   if (n) persist('planDays');
 }
-export const hasPlanning = () => !!activeRoutine() || Object.keys(S.planDays).some((k) => S.planDays[k].items.length);
+export const hasPlanning = () => !!activeRoutine() || Object.keys(S.planDays).some((k) => S.planDays[k].items.length)
+  || S.routines.some((r) => isOnce(r) && r.week && onceEnd(r) >= dayKey(Date.now()));
+
+// Eenmalige week maken voor de week die begint op ws (maandag). Hij begint met wat er die week al gepland
+// stond (vaste routine plus losse aanpassingen); die losse aanpassingen zitten er dan in en gaan weg.
+// from: dagen vóór vandaag tellen niet als gemist.
+export function newOnce(ws, name, days = null) {
+  const week = dayKey(weekStart(ws));
+  if (onceOf(week)) return null;
+  const w0 = keyTs(week);
+  const keys = Array.from({ length: 7 }, (_, i) => dayKey(addDays(w0, i)));
+  const r = {
+    id: uid(), name, mode: 'once', week, on: false,
+    days: days ? JSON.parse(JSON.stringify(days)) : keys.map((k) => planFor(keyTs(k)).items.map(norm)),
+    from: dayKey(Math.max(w0, startOfDay(Date.now()))),
+  };
+  if (!days) keys.forEach((k) => { delete S.planDays[k]; });
+  S.routines.push(r);
+  persist('routines', 'planDays');
+  return r;
+}
+// Eenmalige week naar een andere week verplaatsen (geeft false als die week al een eenmalige planning heeft)
+export function moveOnce(r, ws) {
+  const week = dayKey(weekStart(ws));
+  if (week === r.week) return true;
+  if (onceOf(week)) return false;
+  r.week = week;
+  r.from = dayKey(Math.max(keyTs(week), startOfDay(Date.now())));
+  persist('routines');
+  return true;
+}
 
 export const itemName = (it) => (it.t === 'tpl' ? (tplOf(it.id) || { name: '?' }).name : it.label || sportName(it.sport));
 export const itemIcon = (it) => (it.t === 'tpl' ? 'dumbbell' : SPORTS.includes(it.sport) ? it.sport : 'run');
@@ -223,14 +265,17 @@ export function routineOptGroups(r) {
   }));
   return [...m.values()].map((g) => ({ ...g, n: Math.min(optTarget(g.key, r), g.days.length) }));
 }
-// De periode waarin een optioneel doel geldt: de week (ma–zo), of de cyclusronde
+// De periode waarin een optioneel doel geldt: de week (ma–zo), of de cyclusronde. In een eenmalige week
+// geldt die week, met de doelen van die eenmalige planning.
 function periodOf(ts) {
+  const once = onceFor(ts);
+  if (once) return { ps: keyTs(once.week), len: 7, per: 'week', r: once };
   const r = activeRoutine();
   if (r && r.mode === 'cycle' && r.days.length) {
     const i = routineIndex(r, ts);
-    return { ps: startOfDay(addDays(startOfDay(ts), -i)), len: r.days.length, per: 'cycle' };
+    return { ps: startOfDay(addDays(startOfDay(ts), -i)), len: r.days.length, per: 'cycle', r };
   }
-  return { ps: startOfDay(weekStart(ts)), len: 7, per: 'week' };
+  return { ps: startOfDay(weekStart(ts)), len: 7, per: 'week', r };
 }
 
 // Plan en trainingen van één dag aan elkaar koppelen. Eerst precies (dezelfde workout of sport),
@@ -263,7 +308,7 @@ function matchDay(day) {
 
 // Per optionele groep in een periode: kansen (optionele dagen), wanneer gedaan (hits) en het doel (n).
 // Een training op een dag waar hij niet gepland stond telt ook mee.
-function optGroups(days, per) {
+function optGroups(days, per, rt) {
   const m = new Map();
   for (const d of days) {
     for (const r of d.res) {
@@ -280,7 +325,7 @@ function optGroups(days, per) {
     }
   }
   for (const g of m.values()) {
-    g.n = Math.min(optTarget(g.key), g.chances);
+    g.n = Math.min(optTarget(g.key, rt), g.chances);
     g.hits.sort((a, b) => a - b);
   }
   return m;
@@ -305,7 +350,7 @@ export function dayInfo(ts) {
       return x === day ? me : matchDay(x);
     });
     if (!all.includes(me)) all.push(me);
-    period = { all, groups: optGroups(all, P.per) };
+    period = { all, groups: optGroups(all, P.per, P.r) };
     return period;
   };
   const items = [];

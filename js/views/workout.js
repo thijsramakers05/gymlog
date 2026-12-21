@@ -16,6 +16,7 @@ import { syncTimers } from '../push.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
 import { pickFriends } from './social.js';
+import { absorbGarmin } from '../garmin.js';
 
 const W = () => S.active;
 
@@ -1036,6 +1037,8 @@ A.woFinish = async () => {
       persist('templates');
     }
   }
+  // Al een krachttraining uit Garmin binnen voor deze workout? Die gaat erin op (hartslag en kcal erbij).
+  await absorbGarmin(session).catch(() => {});
   await putSession(session);
   const together = (w.together || []).filter((id) => fr.isFriend(id));
   if (together.length) fr.queueTogether(session, together);

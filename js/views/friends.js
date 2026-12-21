@@ -4,7 +4,7 @@ import { A, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, fmtBig, fmtDate, fmtDateLong, fmtTime, fmtDurShort, relDay, isoWeek, weekStart, addDays, normName } from '../util.js';
 import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount } from '../logic.js';
-import { navBar, metaChips, muscleLabel, stationChip, equipChip } from './shared.js';
+import { navBar, metaChips, muscleLabel, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
 import { prShort, volParts } from './summary.js';
 import { thumbForEx } from '../visual.js';
 import { columnChart, lineChart } from '../charts.js';
@@ -100,7 +100,7 @@ function feedCard(uidF, s) {
   return `<div class="card sess feed" data-a="openFSession" data-f="${uidF}" data-id="${esc(s.id)}">
     <div class="feed-top">${avatar(uidF)}<div class="feed-who"><b>${esc(fr.nameOf(uidF))}</b><span class="muted small">${esc(relDay(s.start))} · ${fmtTime(s.start)}</span></div>${prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${prs}</span>` : ''}</div>
     <div class="sess-name">${esc(s.name || 'Workout')}</div>
-    <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span></div>
+    <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span>${gOnly(s) ? '' : `<span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>`}${hrSpans(s)}</div>
     ${names.length ? `<div class="sess-ex muted small">${names.join(' · ')}${(s.items || []).length > 4 ? ' · …' : ''}</div>` : ''}
     ${togetherLine(uidF, s.id)}
     ${kudosBar(uidF, s.id)}
@@ -446,12 +446,13 @@ registerView('fsession', (fid, sid) => {
     <div class="feed-top fs-who">${avatar(fid)}<div class="feed-who"><b>${esc(fr.nameOf(fid))}</b><span class="muted small cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}${gym ? ' · ' + esc(gym.name) : ''}</span></div></div>
     <div class="card kudos-card">${kudosBar(fid, sid, true)}</div>
     ${togetherFriend(fid, sid)}
-    <div class="stat-row four">
+    ${gOnly(s) ? gOnlyTiles(s, fmtDurShort(st.dur)) : `<div class="stat-row four">
       <div class="stat"><div class="stat-v">${fmtDurShort(st.dur)}</div><div class="stat-l">${t('duration')}</div></div>
       <div class="stat"><div class="stat-v">${st.sets}</div><div class="stat-l">sets</div></div>
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${prCount(s)}</div><div class="stat-l">PR's</div></div>
     </div>
+    ${hrLine(s)}`}
     ${(s.items || []).map((it) => {
       const key = it.exerciseId + '|' + s.gymId;
       const hasPhoto = share.photos && d.photos && d.photos.has(key);

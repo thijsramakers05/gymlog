@@ -42,6 +42,9 @@ export async function runSync({ manual = false, quiet = false } = {}) {
         label: t('undo'),
         fn: async () => { await G.undoAdded(added); toast(t('gUndone')); render(); },
       });
+    } else if (added && added.merged && added.merged.length) {
+      if (!busyWorkout()) render();
+      toast(t(added.merged.length === 1 ? 'gMerged1' : 'gMergedN', { n: added.merged.length }), 'check');
     } else if (manual && added) {
       toast(G.lastDrop() ? t('gNothingNew') : t('gNothingYet'));
     }

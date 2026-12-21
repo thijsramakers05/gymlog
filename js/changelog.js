@@ -1,8 +1,19 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.23.0';
+export const VERSION = '1.24.0';
 
 export const CHANGES = [
+  {
+    v: '1.24.0',
+    date: '2026-12-21',
+    go: { to: 'plan', label: ['Naar Planning', 'Go to Planning'] },
+    items: [
+      ['Planning: maak een eenmalige week, bijvoorbeeld voor de kerstweek. Tik op Nieuwe planning › Eenmalige week en kies de week. Die week geldt dan alleen; daarna gaat je vaste routine vanzelf verder.', 'Planning: make a one-off week, for example for the holidays. Tap New plan › One-off week and choose the week. It only applies that week; after that your regular routine carries on.'],
+      ['Twee trainingen op een dag, de tweede optioneel? Tik op de dag › Deze dag aanpassen en zet Optioneel aan bij die training. Doe je hem niet, dan telt hij niet als gemist.', 'Two workouts on one day, the second optional? Tap the day › Adjust this day and turn on Optional for that workout. Skip it and it does not count as missed.'],
+      ['Duurschema: trainingen kunnen nu optioneel zijn (zoals een brick-run). Ze hebben een gestippelde rand en tellen niet mee als je ze overslaat.', 'Endurance plan: sessions can now be optional (like a brick run). They have a dashed border and do not count when you skip them.'],
+      ['Garmin: krachttrainingen komen nu ook binnen. Hoort er een workout bij die je in Gymbie logde, dan krijgt die de hartslag en kcal erbij. Anders zie je hem als losse workout uit Garmin.', 'Garmin: strength workouts now come in too. If it belongs to a workout you logged in Gymbie, that workout gets the heart rate and kcal. Otherwise you see it as a separate workout from Garmin.'],
+    ],
+  },
   {
     v: '1.23.0',
     date: '2026-12-18',

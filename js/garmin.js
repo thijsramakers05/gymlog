@@ -8,10 +8,13 @@
 // - Verwijderde Garmin-trainingen komen niet terug: hun id staat in S.endu.gIgnore (synct mee).
 // - Aan/uit staat in S.endu.gOn (synct mee, dus ook op een ander toestel). Keuzes per toestel in localStorage.
 // - Herstel-check: HRV van afgelopen nacht + rusthartslag t.o.v. de 7 dagen ervoor.
+// - Krachttraining (1.24.0): hoort hij bij een workout die je in Gymbie logde (zelfde tijd, of de enige van die dag),
+//   dan krijgt die workout de hartslag en kcal erbij. Anders wordt het een workout zonder oefeningen (src:'garmin').
+//   Log je de workout later alsnog in Gymbie, dan gaat die Garmin-workout erin op.
 import { S, putSession, deleteSession } from './store.js';
 import * as cloud from './cloud.js';
 import { uid, addDays, startOfDay, DAY } from './util.js';
-import { dayKey } from './plan.js';
+import { dayKey, isCardio, planFor } from './plan.js';
 import { t } from './i18n.js';
 import * as E from './endu.js';
 
@@ -127,6 +130,54 @@ function toSession(a, sp) {
   };
 }
 
+// ---------- Krachttraining (1.24.0) ----------
+export const gStrength = (a) => /strength|fitness_equipment/.test(String((a && a.activityType && a.activityType.typeKey) || '').toLowerCase());
+const isGym = (s) => !!s && !isCardio(s) && !s.imported;
+// Workout die alleen uit Garmin komt (geen oefeningen)
+export const garminOnly = (s) => isGym(s) && s.src === 'garmin' && !(s.items && s.items.length);
+const near = (a, b, slack) => a.start <= (b.end || b.start) + slack && (a.end || a.start) >= b.start - slack;
+const SLACK = 30 * 60000;
+const hrOf = (g) => ({ hr: g.hr || null, hrMax: g.hrMax || null, kcal: g.kcal || null, garminId: g.garminId });
+
+function toGym(a) {
+  const c = toSession(a, 'run'); // zelfde tijden en hartslag
+  return {
+    id: c.id, name: String(a.activityName || t('gStrengthName')).slice(0, 60), gymId: null, templateId: null,
+    start: c.start, end: c.end, items: [], hr: c.hr, hrMax: c.hrMax, kcal: c.kcal, note: '', garminId: c.garminId, src: 'garmin',
+  };
+}
+// Een in Gymbie gelogde workout die bij Garmin-training g hoort: zelfde tijd (±30 min), of de enige van die dag
+function ownGymFor(g, list = S.sessions) {
+  const cands = list.filter((s) => isGym(s) && !s.garminId && s.src !== 'garmin' && s.id !== g.id);
+  const hit = cands.find((s) => near(s, g, SLACK));
+  if (hit) return hit;
+  const same = cands.filter((s) => dayKey(s.start) === dayKey(g.start));
+  return same.length === 1 ? same[0] : null;
+}
+// Bij afronden van een workout: hoort er een Garmin-workout bij, dan gaat die erin op (hartslag, kcal, Garmin-nummer)
+export async function absorbGarmin(session) {
+  if (!isGym(session) || session.garminId) return session;
+  const gs = S.sessions.filter((s) => garminOnly(s) && s.id !== session.id);
+  const g = gs.find((x) => near(x, session, SLACK))
+    || (() => { const d = gs.filter((x) => dayKey(x.start) === dayKey(session.start)); return d.length === 1 ? d[0] : null; })();
+  if (!g) return session;
+  Object.assign(session, hrOf(g));
+  await deleteSession(g.id); // niet negeren: het Garmin-nummer zit nu op de echte workout
+  return session;
+}
+// Garmin-workouts die bij een (later of op een ander toestel) gelogde workout horen samenvoegen
+async function absorbAll() {
+  const merged = [];
+  for (const g of S.sessions.filter(garminOnly)) {
+    const own = ownGymFor(g);
+    if (!own || own.garminId) continue;
+    await putSession({ ...own, ...hrOf(g) });
+    await deleteSession(g.id);
+    merged.push(own);
+  }
+  return merged;
+}
+
 // Verwijderde Garmin-training niet opnieuw ophalen
 export async function ignoreGarmin(id) {
   if (!id) return;
@@ -172,6 +223,25 @@ async function addActivities(list) {
     await putSession(s);
     added.push(s);
   }
+  // Krachttraining: bij een eigen workout voegen, of als losse workout (als er een workout gepland stond, of je alles ophaalt)
+  const merged = [];
+  const strength = list
+    .filter((a) => a && a.activityId && gStrength(a) && !have.has(String(a.activityId)) && !ign.has(String(a.activityId)))
+    .map(toGym)
+    .filter((g) => g.start >= floor && g.end - g.start >= 5 * 60000)
+    .sort((a, b) => a.start - b.start);
+  for (const g of strength) {
+    const own = ownGymFor(g);
+    if (own) {
+      await putSession({ ...own, ...hrOf(g) });
+      merged.push(own);
+      continue;
+    }
+    if (!importAll() && !planFor(g.start).items.some((it) => it.t === 'tpl')) continue;
+    await putSession(g);
+    added.push(g);
+  }
+  added.merged = merged;
   return added;
 }
 
@@ -184,10 +254,12 @@ export function syncGarmin({ manual = false } = {}) {
   if (!manual && Date.now() - (s0.last || 0) < AUTO_MS) return Promise.resolve(null);
   busy = (async () => {
     gSet({ last: Date.now() }); // ook bij een fout niet meteen opnieuw proberen
+    const absorbed = await absorbAll().catch(() => []);
     const rows = await cloud.rest('/rest/v1/garmin_inbox?select=id,kind,payload,created_at&order=id.asc&limit=60');
     const list = Array.isArray(rows) ? rows : [];
     if (!list.length) {
       if (manual || Date.now() - (s0.statusAt || 0) > STATUS_MS) await refreshStatus().catch(() => {});
+      if (absorbed.length) { const r = []; r.merged = absorbed; return r; }
       return manual ? [] : null;
     }
     // Activiteiten uit alle afleveringen samen (dubbele eruit)
@@ -197,6 +269,7 @@ export function syncGarmin({ manual = false } = {}) {
       for (const a of r.payload) if (a && a.activityId) byId.set(String(a.activityId), a);
     }
     const added = await addActivities([...byId.values()]);
+    added.merged = [...absorbed, ...(added.merged || [])];
     // Herstel: de nieuwste HRV en het nieuwste dagoverzicht
     const newest = (k) => [...list].reverse().find((r) => r.kind === k);
     const h = newest('hrv');

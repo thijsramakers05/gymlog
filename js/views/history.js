@@ -4,7 +4,7 @@ import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
 import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation, itemVol } from '../logic.js';
-import { navBar, notFound, metaChips, stationChip, equipChip } from './shared.js';
+import { navBar, notFound, metaChips, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
 import { prShort, volParts } from './summary.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import { locale } from '../util.js';
@@ -69,7 +69,8 @@ function sessionCard(s) {
     <div class="sess-top"><div><div class="sess-name">${esc(s.name)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
       <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
     ${myId() ? togetherLine(myId(), s.id) : ''}
-    <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span></div>
+    ${gOnly(s) ? `<div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span>${hrSpans(s)}<span class="muted">${icon('watch', 'xs')} Garmin</span></div>`
+      : `<div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>${hrSpans(s)}</div>`}
     <div class="sess-ex">${shown.map((it) => `<div><span class="muted">${it.sets.length} ×</span> ${esc(exName(it.exerciseId))}</div>`).join('')}${s.items.length > shown.length ? `<div class="muted">+ ${s.items.length - shown.length}</div>` : ''}</div>
   </div>`;
 }
@@ -136,16 +137,18 @@ registerView('session', (id) => {
   const right = ed
     ? `<button class="btn small primary" data-a="sessEditDone">${t('done')}</button>`
     : `<button class="icon-btn" data-a="sessMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>`;
+  const go1 = gOnly(s);
   return `${navBar({ title: s.name, right })}
     <div class="sd-head"><div class="muted cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}${s.imported ? ' · ' + t('imported') : ''}</div>
-      <div class="muted"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</div></div>
-    <div class="stat-row four">
+      ${go1 ? `<div class="muted">${icon('watch', 'xs')} ${t('gFromGarmin')}</div>` : `<div class="muted"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</div>`}</div>
+    ${go1 ? gOnlyTiles(s, fmtDurShort(st.dur)) + `<p class="hint">${t('gOnlyHint')}</p>` : `<div class="stat-row four">
       <div class="stat"><div class="stat-v">${s.imported ? '—' : fmtDurShort(st.dur)}</div><div class="stat-l">${t('duration')}</div></div>
       <div class="stat"><div class="stat-v">${st.sets}</div><div class="stat-l">sets</div></div>
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">PR's</div></div>
     </div>
-    ${s.imported || ed ? '' : `<button class="sum-link" data-a="openSummary" data-id="${s.id}">${icon('chart', 'sm')}<span>${t('sumOpen')}</span>${icon('chevR', 'sm')}</button>`}
+    ${hrLine(s)}`}
+    ${s.imported || ed || go1 ? '' : `<button class="sum-link" data-a="openSummary" data-id="${s.id}">${icon('chart', 'sm')}<span>${t('sumOpen')}</span>${icon('chevR', 'sm')}</button>`}
     ${kudosLine(s.id)}
     ${togetherOwn(s)}
     ${s.items.map((it, ii) => `<div class="card">
@@ -204,10 +207,10 @@ A.sessMenu = async (el) => {
   const v = await actionSheet({
     title: s.name,
     options: [
-      ...(!s.imported ? [{ label: t('sumOpen'), value: 'sum', icon: 'trophy' }] : []),
-      { label: t('editSets'), value: 'edit', icon: 'note' },
+      ...(!s.imported && !gOnly(s) ? [{ label: t('sumOpen'), value: 'sum', icon: 'trophy' }] : []),
+      ...(!gOnly(s) ? [{ label: t('editSets'), value: 'edit', icon: 'note' }] : []),
       ...(myId() && !s.imported ? [{ label: t('togetherTag'), value: 'together', icon: 'users' }] : []),
-      { label: t('saveAsTpl'), value: 'tpl', icon: 'copy' },
+      ...(!gOnly(s) ? [{ label: t('saveAsTpl'), value: 'tpl', icon: 'copy' }] : []),
       { label: t('deleteSession'), value: 'del', icon: 'trash', danger: true },
     ],
   });
@@ -221,9 +224,10 @@ A.sessMenu = async (el) => {
     persist('templates');
     toast(t('tplCreated'), 'check');
   } else if (v === 'del') {
-    const ok = await confirmDialog({ title: t('deleteSessionQ'), text: t('deleteSessionText'), ok: t('delete'), danger: true });
+    const ok = await confirmDialog({ title: t('deleteSessionQ'), text: gOnly(s) ? t('deleteGarminText') : t('deleteSessionText'), ok: t('delete'), danger: true });
     if (!ok) return;
     await deleteSession(s.id);
+    if (s.garminId) await ignoreGarmin(s.garminId); // krachttraining uit Garmin: niet opnieuw ophalen
     back('history');
   }
 };

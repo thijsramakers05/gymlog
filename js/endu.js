@@ -104,7 +104,18 @@ export function sessDate(s) {
   }
   return null;
 }
-export const nextOpen = (plan, idx) => sessionsOf(plan).find((s) => !idx.has(s.id)) || null;
+// Volgende training: optionele trainingen (1.24.0) slaan we over, die doe je als je zin en tijd hebt
+export const nextOpen = (plan, idx) => sessionsOf(plan).find((s) => !idx.has(s.id) && !s.opt) || null;
+// Tellen: vaste trainingen (gedaan / totaal) en optionele die je gedaan hebt
+export function planCount(plan, idx) {
+  const all = sessionsOf(plan);
+  const fixed = all.filter((s) => !s.opt);
+  return {
+    done: fixed.filter((s) => idx.has(s.id)).length, total: fixed.length,
+    optDone: all.filter((s) => s.opt && idx.has(s.id) && idx.get(s.id).st === 'done').length,
+    optTotal: all.length - fixed.length,
+  };
+}
 export const minsTxt = (s) => (s.minutes ? (s.maxMinutes && s.maxMinutes > s.minutes ? `${s.minutes}–${s.maxMinutes}` : `${s.minutes}`) : '–');
 // Doel-tekst op een Garmin-sessie die aan een training hangt ("Week 3 · 60 min")
 export const epGoal = (s) => `${t('enWeekN', { n: s.week.n })} · ${minsTxt(s)} min`;
@@ -235,8 +246,9 @@ function matchScore(s, ts, mins) {
   const lo = s.minutes || 0;
   const hi = Math.max(s.maxMinutes || lo, lo);
   const durDiff = mins && lo ? (mins < lo ? lo - mins : mins > hi ? mins - hi : 0) : 0;
-  if (dayDiff === 0 && (!mins || !lo || mins >= lo * 0.5)) return -1e6 + durDiff;
-  return durDiff + (dayDiff == null ? 15 : dayDiff * 10);
+  const opt = s.opt ? 20 : 0; // optioneel: liever een vaste training van die week
+  if (dayDiff === 0 && (!mins || !lo || mins >= lo * 0.5)) return -1e6 + durDiff + opt;
+  return durDiff + opt + (dayDiff == null ? 15 : dayDiff * 10);
 }
 
 // De open training van deze sport in die week die het best past (voor Garmin en "Hoort dit bij je schema?").
@@ -283,6 +295,7 @@ export function normalizePlan(p, startOverride) {
             .map((x) => ({ minutes: num(x.minutes), label: str(x.label), kind: x.kind === 'easy' ? 'easy' : 'main' })),
           test: s && s.test ? str(s.test) : null,
           day: day >= 1 && day <= 7 ? Math.round(day) : null,
+          ...(s && (s.opt === true || s.optional === true) ? { opt: true } : {}),
         };
       }),
     };
@@ -379,7 +392,7 @@ Today is ${todayKey()}. Use exactly this JSON shape:
  "weeks": [{"n": 1, "start": "YYYY-MM-DD" or null, "note": string,
    "sessions": [{"sport": "run"|"bike"|"swim"|"strength"|"other", "label": string, "day": 1-7 or null,
      "minutes": n or null, "maxMinutes": n or null, "dist": metres or null, "title": string,
-     "steps": [{"minutes": n, "label": string, "kind": "main"|"easy"}], "test": string or null}]}],
+     "steps": [{"minutes": n, "label": string, "kind": "main"|"easy"}], "test": string or null, "opt": true or false}]}],
  "guidance": {"run": [string], "bike": [string], "swim": [string], "rules": [string], "avoid": [string]},
  "test": {"description": string, "weeks": [n], "goal": string, "goalSec": [fastSecPerKm, slowSecPerKm] or null} or null,
  "targetCols": [string, string, string], "targets": [{"metric": string, "now": string, "mid": string, "end": string}]}
@@ -389,6 +402,7 @@ Rules:
 - A brick or combined session (e.g. bike then run) becomes separate sessions for each sport on the same day; say so in "title".
 - "minutes" = planned duration (lower bound of a range), "maxMinutes" = upper bound or null. "dist" only if the plan gives a distance (metres).
 - "label" only for "strength"/"other" (e.g. "Core", "Stretching"); otherwise "".
+- "opt": true only for sessions the plan marks as optional or extra ("if you feel good", "optional brick run"); else false.
 - "steps": the parts of a session if given (warm-up/cool-down "easy", the main block "main"); else one "main" step.
 - "zones": heart-rate limits in bpm for easy/zone sessions per sport; "alarm" = hard upper limit if given.
 - "start": the date of the first Monday if the plan has dates; else null (Gymbie then asks for a start date). "restDays": minimum days between sessions if the plan says so.

@@ -9,6 +9,25 @@ import { MUSCLES, EQUIP } from '../library.js';
 import { openSheet, closeSheet, sheetEl, actionSheet, promptText, toast } from '../ui.js';
 
 // backTo: waarheen "Terug" gaat als er geen vorige pagina is (bijv. na herladen)
+// Gymworkout met hartslag uit Garmin (1.24.0). gOnly = alleen uit Garmin, zonder oefeningen.
+export const gOnly = (s) => !!s && s.kind !== 'cardio' && s.src === 'garmin' && !(s.items && s.items.length);
+export const hrSpans = (s) => `${s.hr ? `<span>${icon('heart', 'xs')} ${s.hr}</span>` : ''}${s.kcal ? `<span>${icon('flame', 'xs')} ${s.kcal} kcal</span>` : ''}`;
+// Regel onder de tegels van een gymworkout: gemiddelde en max hartslag, kcal, bron
+export function hrLine(s) {
+  if (!s || !(s.hr || s.kcal) || gOnly(s)) return '';
+  const bits = [s.hr ? `${icon('heart', 'xs')} ${t('gHrAvg', { n: s.hr })}${s.hrMax ? ' · ' + t('gHrMax', { n: s.hrMax }) : ''}` : '', s.kcal ? `${icon('flame', 'xs')} ${s.kcal} kcal` : ''].filter(Boolean);
+  return `<div class="g-hrline">${bits.map((b) => `<span>${b}</span>`).join('')}${s.garminId ? `<span class="muted">${icon('watch', 'xs')} Garmin</span>` : ''}</div>`;
+}
+// Tegels voor een workout die alleen uit Garmin komt
+export function gOnlyTiles(s, dur) {
+  return `<div class="stat-row four">
+      <div class="stat"><div class="stat-v">${esc(dur)}</div><div class="stat-l">${t('duration')}</div></div>
+      <div class="stat"><div class="stat-v">${s.hr || '—'}</div><div class="stat-l">${t('gHrAvgL')}</div></div>
+      <div class="stat"><div class="stat-v">${s.hrMax || '—'}</div><div class="stat-l">${t('gHrMaxL')}</div></div>
+      <div class="stat"><div class="stat-v">${s.kcal || '—'}</div><div class="stat-l">kcal</div></div>
+    </div>`;
+}
+
 export function navBar({ title, right = '', back = true, backTo = '' }) {
   return `<div class="nav"><div class="nav-l">${back ? `<button class="nav-back" data-a="back"${backTo ? ` data-to="${esc(backTo)}"` : ''}>${icon('chevL')}<span>${t('back')}</span></button>` : ''}</div><div class="nav-title">${esc(title)}</div><div class="nav-r">${right}</div></div>`;
 }
