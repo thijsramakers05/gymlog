@@ -542,6 +542,11 @@ const D = {
   kudosForYou: ['Kudos voor jou', 'Kudos for you'],
   gaveKudos: ['{name} gaf je kudos', '{name} gave you kudos'],
   kudosOffline: ['Geen internet: kudos geven lukt alleen online.', 'Offline: kudos only work online.'],
+  // Emoji-reacties (1.25.0)
+  reactPick: ['Reageer met een emoji', 'React with an emoji'],
+  reactPickSub: ['Tip: houd de knop ingedrukt om dit te openen', 'Tip: press and hold the button to open this'],
+  reactPickSubOn: ['Tik nog eens op je emoji om hem weg te halen', 'Tap your emoji again to remove it'],
+  reactedWorkout: ['{name} reageerde op je workout', '{name} reacted to your workout'],
 
   // Spiergroepen
   m_chest: ['Borst', 'Chest'],

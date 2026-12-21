@@ -212,45 +212,78 @@ export async function removeFriendship(otherId) {
   await loadAll(true);
 }
 
-// ---------- Kudos (duimpje op een workout, zoals in Strava) ----------
-// K: "eigenaar/sessie" → { n, mine, names } — names zijn alleen jouw vrienden (en nooit jijzelf)
+// ---------- Kudos (reactie op een workout, zoals in Strava) ----------
+// K: "eigenaar/sessie" → { n, mine, names, emojis: { '👍': 2, '🔥': 1 }, my: '🔥' | null }
+// names zijn alleen jouw vrienden (en nooit jijzelf). Emoji's sinds 1.25.0 (supabase/reactions.sql).
+export const REACTS = ['👍', '🔥', '💪', '👏', '😂', '😮', '❤️'];
+export const DEF_REACT = '👍';
 export const K = new Map();
 export const kKey = (owner, sid) => owner + '/' + sid;
 export const kudosOf = (owner, sid) => K.get(kKey(owner, sid)) || null;
+const okReact = (e) => (REACTS.includes(e) ? e : DEF_REACT);
+// Nog de database van vóór 1.25.0 (zonder emoji)? Dan zonder p_emoji opnieuw proberen.
+const noEmojiFn = (e) => e && (e.code === 'PGRST202' || /p_emoji|could not find the function/i.test(String(e.message || '')));
+async function rpcEmoji(fn, args, emoji) {
+  try {
+    return await rpc(fn, { ...args, p_emoji: emoji });
+  } catch (e) {
+    if (!noEmojiFn(e)) throw e;
+    return rpc(fn, args);
+  }
+}
+// Aantallen per emoji bijwerken: van (oud) naar (nieuw), elk mag null zijn
+function bump(map, from, to) {
+  const m = { ...(map || {}) };
+  if (from) { m[from] = (m[from] || 0) - 1; if (m[from] <= 0) delete m[from]; }
+  if (to) m[to] = (m[to] || 0) + 1;
+  return m;
+}
+// Emoji's op volgorde van aantal (meeste eerst)
+export const topReacts = (map) => Object.entries(map || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([e]) => e);
 
 export async function loadKudos(pairs) {
   const list = pairs.slice(0, 200);
   if (!list.length) return;
   const rows = await rpc('kudos_summary', { p_owners: list.map((p) => p[0]), p_ids: list.map((p) => p[1]) });
-  list.forEach(([o, s]) => K.set(kKey(o, s), { n: 0, mine: false, names: [] }));
-  (rows || []).forEach((r) => K.set(kKey(r.owner, r.session_id), { n: r.n || 0, mine: !!r.mine, names: r.names || [] }));
+  list.forEach(([o, s]) => K.set(kKey(o, s), { n: 0, mine: false, names: [], emojis: {}, my: null }));
+  (rows || []).forEach((r) => K.set(kKey(r.owner, r.session_id), {
+    n: r.n || 0, mine: !!r.mine, names: r.names || [],
+    emojis: r.emojis && typeof r.emojis === 'object' ? r.emojis : r.n ? { [DEF_REACT]: r.n } : {},
+    my: r.mine ? okReact(r.my_emoji) : null,
+  }));
 }
 
-// Optimistisch: meteen tonen, bij een fout terugdraaien
-export async function toggleKudos(owner, sid) {
+// Reageren op een workout. Zonder emoji: 👍 aan/uit. Met emoji: die zetten, of weghalen als hij al stond.
+// Optimistisch: meteen tonen, bij een fout terugdraaien.
+export async function toggleKudos(owner, sid, emoji = null) {
   const key = kKey(owner, sid);
-  const cur = K.get(key) || { n: 0, mine: false, names: [] };
-  const on = !cur.mine;
-  K.set(key, { ...cur, n: Math.max(0, cur.n + (on ? 1 : -1)), mine: on });
+  const cur = K.get(key) || { n: 0, mine: false, names: [], emojis: {}, my: null };
+  const had = cur.mine ? cur.my || DEF_REACT : null;
+  const want = emoji ? (had === emoji ? null : okReact(emoji)) : had ? null : DEF_REACT;
+  K.set(key, { ...cur, n: Math.max(0, cur.n + (want ? 1 : 0) - (had ? 1 : 0)), mine: !!want, my: want, emojis: bump(cur.emojis, had, want) });
   try {
-    await rpc('give_kudos', { p_owner: owner, p_session: sid, p_on: on });
+    if (want) await rpcEmoji('give_kudos', { p_owner: owner, p_session: sid, p_on: true }, want);
+    else await rpc('give_kudos', { p_owner: owner, p_session: sid, p_on: false });
   } catch (e) {
     K.set(key, cur);
     throw e;
   }
-  return on;
+  return want;
 }
 
 // Kudos die jij kreeg: voor je eigen historie en de melding in de Vrienden-tab
-export const R = { list: [], bySession: new Map(), loadedAt: 0 };
+// bySession: sessie → namen; emoBySession: sessie → { emoji: aantal }
+export const R = { list: [], bySession: new Map(), emoBySession: new Map(), loadedAt: 0 };
 export async function loadReceived() {
   const rows = await rpc('kudos_received', { lim: 200 });
-  R.list = rows || [];
+  R.list = (rows || []).map((k) => ({ ...k, emoji: okReact(k.emoji) }));
   R.bySession = new Map();
+  R.emoBySession = new Map();
   R.list.forEach((k) => {
     const a = R.bySession.get(k.session_id) || [];
     a.push(k.display_name || k.username || '?');
     R.bySession.set(k.session_id, a);
+    R.emoBySession.set(k.session_id, bump(R.emoBySession.get(k.session_id), null, k.emoji));
   });
   R.loadedAt = Date.now();
 }
@@ -319,22 +352,30 @@ export async function deleteComment(owner, sid, id) {
   updateBadge();
   await loadThread(owner, sid, true);
 }
-// Duimpje: optimistisch, bij een fout terugdraaien
-export async function likeComment(owner, sid, id) {
+// Emoji's op een reactie: { emoji: aantal } (database van vóór 1.25.0: alles telt als 👍)
+export const cmtReacts = (c) => (c.reactions && typeof c.reactions === 'object' ? c.reactions : c.likes ? { [DEF_REACT]: c.likes } : {});
+export const cmtMine = (c) => (c.liked ? okReact(c.my_emoji) : null);
+// Reageren op een reactie. Zonder emoji: 👍 aan/uit. Met emoji: zetten, of weghalen als hij al stond.
+// Optimistisch: meteen tonen, bij een fout terugdraaien.
+export async function likeComment(owner, sid, id, emoji = null) {
   const th = threadOf(owner, sid);
   const c = th && th.list && th.list.find((x) => x.id === id);
   if (!c) return false;
-  const prev = { liked: c.liked, likes: c.likes };
-  const on = !c.liked;
-  c.liked = on;
-  c.likes = Math.max(0, (c.likes || 0) + (on ? 1 : -1));
+  const prev = { liked: c.liked, likes: c.likes, reactions: c.reactions, my_emoji: c.my_emoji };
+  const had = cmtMine(c);
+  const want = emoji ? (had === emoji ? null : okReact(emoji)) : had ? null : DEF_REACT;
+  c.reactions = bump(cmtReacts(c), had, want);
+  c.liked = !!want;
+  c.my_emoji = want;
+  c.likes = Math.max(0, (c.likes || 0) + (want ? 1 : 0) - (had ? 1 : 0));
   try {
-    await rpc('comment_like', { p_id: id, p_on: on });
+    if (want) await rpcEmoji('comment_like', { p_id: id, p_on: true }, want);
+    else await rpc('comment_like', { p_id: id, p_on: false });
   } catch (e) {
     Object.assign(c, prev);
     throw e;
   }
-  return on;
+  return want;
 }
 
 // Reacties voor jou (op je workouts + antwoorden op jouw reacties)

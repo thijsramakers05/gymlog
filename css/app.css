@@ -699,7 +699,7 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .kudos-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--line); min-width: 0; }
 .kudos-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 19px; background: var(--surface-2); color: var(--text-2); font-weight: 650; font-size: 15px; flex: none; transition: background 0.15s, color 0.15s; }
 .kudos-btn.on { background: var(--accent); color: var(--accent-ink); }
-.kudos-btn.pop .ic { animation: kpop 0.5s ease; }
+.kudos-btn.pop .ic, .kudos-btn.pop .re-emo { animation: kpop 0.5s ease; }
 @keyframes kpop { 0% { transform: scale(1); } 35% { transform: scale(1.5) rotate(-14deg); } 100% { transform: scale(1); } }
 .kudos-txt { font-size: 13.5px; color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kudos-txt .ic { vertical-align: -2px; color: var(--accent-text); }
@@ -738,6 +738,21 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .cmt-like.on { color: var(--accent-text); background: var(--accent-soft); }
 .cmt-like:disabled { opacity: 1; color: var(--text-3); }
 .cmt-like .ic { width: 16px; height: 16px; }
+/* Emoji-reacties (1.25.0) */
+[data-lp] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.re-emo { font-size: 19px; line-height: 1; }
+.kudos-row.big .re-emo { font-size: 22px; }
+.re-tops { letter-spacing: -1px; font-size: 14px; }
+.cmt-like .re-tops { font-size: 13.5px; }
+.re-more { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 38px; min-width: 38px; padding: 0 8px; border-radius: 19px; background: var(--surface-2); font-size: 17px; line-height: 1; }
+.re-more i { font-style: normal; font-size: 12px; font-weight: 800; color: var(--text-2); margin-left: 1px; }
+.kudos-row.big .re-more { height: 48px; min-width: 48px; border-radius: 24px; font-size: 20px; }
+.cmt-act.re-more { height: 30px; min-width: 0; padding: 0 7px; border-radius: 8px; background: transparent; font-size: 14px; filter: grayscale(1); opacity: 0.75; }
+.kudos-ic.emo { font-size: 20px; background: var(--surface-2); }
+.re-pick { display: flex; justify-content: space-between; gap: 4px; padding: 10px 2px 6px; }
+.re-pick button { flex: 1; aspect-ratio: 1; max-width: 52px; border-radius: 50%; font-size: 28px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.12s, background 0.12s; }
+.re-pick button:active { transform: scale(1.2); }
+.re-pick button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .cmt-empty { padding: 8px 0 4px; }
 .cmt-compose { padding-top: 10px; }
 .cmt-ctx { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border-radius: 10px; padding: 2px 2px 2px 12px; margin-bottom: 8px; }

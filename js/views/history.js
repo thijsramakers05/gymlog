@@ -117,7 +117,11 @@ function kudosLine(id) {
   if (!names.length) return '';
   const shown = names.slice(0, 3).join(', ');
   const more = names.length > 3 ? ' ' + t('kudosMore', { n: names.length - 3 }) : '';
-  return `<div class="card kudos-card mine"><span class="kudos-ic">${icon('thumb', 'sm')}</span><div><b>${t('nKudos', { n: names.length })}</b><div class="muted small">${esc(shown + more)}</div></div></div>`;
+  // Emoji's (1.25.0): alleen 👍 = het duimpje, anders de emoji's met hun aantal
+  const emo = Object.entries((R.emoBySession && R.emoBySession.get(id)) || {}).sort((a, b) => b[1] - a[1]);
+  const onlyThumb = !emo.length || (emo.length === 1 && emo[0][0] === '👍');
+  const head = onlyThumb ? t('nKudos', { n: names.length }) : emo.map(([e, n]) => `${e} ${n}`).join('  ');
+  return `<div class="card kudos-card mine"><span class="kudos-ic${onlyThumb ? '' : ' emo'}">${onlyThumb ? icon('thumb', 'sm') : emo[0][0]}</span><div><b>${esc(head)}</b><div class="muted small">${esc(shown + more)}</div></div></div>`;
 }
 
 registerView('session', (id) => {

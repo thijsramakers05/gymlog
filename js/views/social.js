@@ -16,6 +16,53 @@ const MAX = 500;
 const typing = () => { const el = document.activeElement; return !!(el && el.matches && el.matches('input, textarea')); };
 const rerender = (names) => () => { if (names.includes(route.name) && !typing()) render(); };
 
+// ---------- Emoji-reacties (1.25.0) ----------
+// Lang indrukken: data-lp="actie" op een knop voert A[actie] uit (zonder dat de gewone tik daarna ook nog gebeurt)
+let lpTimer = null;
+let lpAt = null;
+let lpFired = 0;
+const lpCancel = () => { clearTimeout(lpTimer); lpTimer = null; };
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest && e.target.closest('[data-lp]');
+  if (!el || el.disabled) return;
+  lpAt = { x: e.clientX, y: e.clientY };
+  lpCancel();
+  lpTimer = setTimeout(() => {
+    lpTimer = null;
+    lpFired = Date.now();
+    if (navigator.vibrate) navigator.vibrate(10);
+    const fn = A[el.dataset.lp];
+    if (fn) fn(el);
+  }, 450);
+});
+document.addEventListener('pointerup', lpCancel);
+document.addEventListener('pointercancel', lpCancel);
+document.addEventListener('pointermove', (e) => { if (lpTimer && lpAt && Math.hypot(e.clientX - lpAt.x, e.clientY - lpAt.y) > 10) lpCancel(); });
+document.addEventListener('click', (e) => {
+  if (lpFired && Date.now() - lpFired < 900) { lpFired = 0; e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('[data-lp]')) e.preventDefault(); });
+
+// De emoji's die het vaakst gegeven zijn (alleen 👍 = het duimpje-icoon)
+export function reactIcons(map, max = 3) {
+  const tops = fr.topReacts(map).slice(0, max);
+  if (!tops.length || (tops.length === 1 && tops[0] === fr.DEF_REACT)) return icon('thumb', 'xs');
+  return `<span class="re-tops">${tops.join('')}</span>`;
+}
+// Kiezen uit de emoji's. cur = jouw huidige emoji (nog eens tikken = weghalen). onPick(emoji)
+let pickCb = null;
+export function reactPicker(cur, onPick) {
+  pickCb = onPick;
+  openSheet(`<div class="as-title">${t('reactPick')}<small>${t(cur ? 'reactPickSubOn' : 'reactPickSub')}</small></div>
+    <div class="re-pick">${fr.REACTS.map((e) => `<button class="${e === cur ? 'on' : ''}" data-a="reactSet" data-e="${e}" aria-pressed="${e === cur}">${e}</button>`).join('')}</div>`, { cls: 're-sheet' });
+}
+A.reactSet = (el) => {
+  const cb = pickCb;
+  pickCb = null;
+  closeSheet();
+  if (cb) cb(el.dataset.e);
+};
+
 export function avatarFor(id, name, cls = '') {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -82,7 +129,8 @@ function cmtHTML(owner, sid, c, topAuthor) {
       <div class="cmt-head"><b>${esc(name)}</b><span class="muted small">${esc(ago(at))}${c.edited_at ? ' · ' + t('commentEdited') : ''}</span></div>
       <div class="cmt-body">${to}${esc(c.body)}</div>
       <div class="cmt-acts">
-        <button class="cmt-like ${c.liked ? 'on' : ''}" data-a="cmtLike" ${ds} ${mine ? 'disabled' : ''} aria-pressed="${!!c.liked}" aria-label="${t('likeComment')}">${icon('thumb', 'xs')}${c.likes ? `<span>${c.likes}</span>` : ''}</button>
+        <button class="cmt-like ${c.liked ? 'on' : ''}" data-a="cmtLike" data-lp="cmtPick" ${ds} ${mine ? 'disabled' : ''} aria-pressed="${!!c.liked}" aria-label="${t('likeComment')}">${reactIcons(fr.cmtReacts(c))}${c.likes ? `<span>${c.likes}</span>` : ''}</button>
+        ${mine ? '' : `<button class="cmt-act re-more sm" data-a="cmtPick" ${ds} aria-label="${t('reactPick')}">🙂<i>+</i></button>`}
         <button class="cmt-act" data-a="cmtReply" ${ds} data-name="${esc(c.name || '')}">${t('commentReply')}</button>
         ${mine || owner === me ? `<button class="cmt-act more" data-a="cmtMenu" ${ds} aria-label="${t('more')}">${icon('more', 'sm')}</button>` : ''}
       </div>
@@ -206,11 +254,19 @@ A.cmtRetry = async (el) => {
   render();
 };
 
-A.cmtLike = async (el) => {
-  const p = fr.likeComment(el.dataset.o, el.dataset.s, +el.dataset.id);
+A.cmtLike = (el) => cmtReact(el.dataset.o, el.dataset.s, +el.dataset.id, null);
+A.cmtPick = (el) => {
+  if (el.disabled) return;
+  const th = fr.threadOf(el.dataset.o, el.dataset.s);
+  const c = th && th.list && th.list.find((x) => x.id === +el.dataset.id);
+  if (!c || c.author === cloud.myId()) return;
+  reactPicker(fr.cmtMine(c), (e) => cmtReact(el.dataset.o, el.dataset.s, +el.dataset.id, e));
+};
+async function cmtReact(o, s, id, emoji) {
+  const p = fr.likeComment(o, s, id, emoji);
   render();
   try { await p; } catch (e) { toast(errMsg(e), 'warn'); render(); }
-};
+}
 
 A.cmtMenu = async (el) => {
   const owner = el.dataset.o;

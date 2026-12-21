@@ -11,7 +11,7 @@ import { columnChart, lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
-import { commentsSection, afterComments, commentCount, togetherLine, togetherFriend, acceptInvite, ago } from './social.js';
+import { commentsSection, afterComments, commentCount, togetherLine, togetherFriend, acceptInvite, ago, reactPicker, reactIcons } from './social.js';
 import { isCardio } from '../plan.js';
 import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
 
@@ -57,7 +57,7 @@ let popKey = null; // net gegeven kudos: één keer het duimpje laten "ploppen"
 const kLoading = new Set();
 
 function kudosBar(uidF, sid, big) {
-  const k = fr.kudosOf(uidF, sid) || { n: 0, mine: false, names: [] };
+  const k = fr.kudosOf(uidF, sid) || { n: 0, mine: false, names: [], emojis: {}, my: null };
   const key = fr.kKey(uidF, sid);
   const pop = popKey === key ? ' pop' : '';
   const txt = fr.kudosText(k);
@@ -65,22 +65,30 @@ function kudosBar(uidF, sid, big) {
   // Op de detailpagina: tik op het aantal reacties = naar de reacties scrollen
   const cmt = big ? `<button class="cmt-link" data-a="toComments">${icon('chat', 'sm')}<span>${cn || t('commentShort')}</span></button>`
     : cn ? `<span class="cmt-n">${icon('chat', 'xs')} ${cn}</span>` : '';
+  // Emoji (1.25.0): tik = 👍 aan/uit, lang indrukken of 🙂+ = emoji kiezen
+  const my = k.mine ? k.my || fr.DEF_REACT : null;
+  const btnIc = my && my !== fr.DEF_REACT ? `<span class="re-emo">${my}</span>` : icon('thumb', big ? '' : 'sm');
+  const ds = `data-f="${uidF}" data-id="${esc(sid)}"`;
   return `<div class="kudos-row ${big ? 'big' : ''}">
-    <button class="kudos-btn ${k.mine ? 'on' : ''}${pop}" data-a="kudos" data-f="${uidF}" data-id="${esc(sid)}" aria-pressed="${k.mine}" aria-label="${t('giveKudos')}">${icon('thumb', big ? '' : 'sm')}<span>${k.mine ? t('kudosGiven') : t('giveKudos')}</span></button>
-    ${txt ? `<span class="kudos-txt">${icon('thumb', 'xs')} ${esc(txt)}</span>` : ''}
+    <button class="kudos-btn ${k.mine ? 'on' : ''}${pop}" data-a="kudos" data-lp="kudosPick" ${ds} aria-pressed="${k.mine}" aria-label="${t('giveKudos')}">${btnIc}<span>${k.mine ? t('kudosGiven') : t('giveKudos')}</span></button>
+    <button class="re-more" data-a="kudosPick" ${ds} aria-label="${t('reactPick')}">🙂<i>+</i></button>
+    ${txt ? `<span class="kudos-txt">${reactIcons(k.emojis)} ${esc(txt)}</span>` : ''}
     ${cmt}
   </div>`;
 }
 
-A.kudos = async (el) => {
-  const f = el.dataset.f;
-  const id = el.dataset.id;
-  const p = fr.toggleKudos(f, id); // zet de nieuwe stand meteen
+A.kudos = (el) => setKudos(el.dataset.f, el.dataset.id, null);
+A.kudosPick = (el) => {
+  const k = fr.kudosOf(el.dataset.f, el.dataset.id);
+  reactPicker(k && k.mine ? k.my || fr.DEF_REACT : null, (e) => setKudos(el.dataset.f, el.dataset.id, e));
+};
+async function setKudos(f, id, emoji) {
+  const p = fr.toggleKudos(f, id, emoji); // zet de nieuwe stand meteen
   popKey = fr.kudosOf(f, id).mine ? fr.kKey(f, id) : null;
   render();
   popKey = null;
   try { await p; } catch (e) { toast(e.code === 'offline' ? t('kudosOffline') : errText(e), 'warn'); render(); }
-};
+}
 
 // ---------- Kaarten ----------
 function feedCard(uidF, s) {
@@ -144,9 +152,10 @@ function forYouHTML() {
       const k = x.k;
       const s = S.sessions.find((y) => y.id === k.session_id);
       const isNew = x.at > seenK;
+      const emo = k.emoji && k.emoji !== fr.DEF_REACT ? k.emoji : null;
       return `<button class="list-row kudos-in ${isNew ? 'new' : ''}" ${s ? `data-a="openSession" data-id="${esc(s.id)}"` : 'disabled'}>
-        <span class="kudos-ic">${icon('thumb', 'sm')}</span>
-        <span class="lr-main">${esc(t('gaveKudos', { name: k.display_name || k.username || '?' }))}<small>${s ? esc(s.name) + ' · ' : ''}${esc(relDay(x.at))}</small></span>${isNew ? '<i class="new-dot"></i>' : ''}</button>`;
+        <span class="kudos-ic${emo ? ' emo' : ''}">${emo || icon('thumb', 'sm')}</span>
+        <span class="lr-main">${esc(t(emo ? 'reactedWorkout' : 'gaveKudos', { name: k.display_name || k.username || '?' }))}<small>${s ? esc(s.name) + ' · ' : ''}${esc(relDay(x.at))}</small></span>${isNew ? '<i class="new-dot"></i>' : ''}</button>`;
     }
     const c = x.c;
     const isNew = x.at > seenC;

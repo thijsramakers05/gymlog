@@ -1,8 +1,17 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.24.0';
+export const VERSION = '1.25.0';
 
 export const CHANGES = [
+  {
+    v: '1.25.0',
+    date: '2026-12-21',
+    go: { to: 'friends', label: ['Naar Vrienden', 'Go to Friends'] },
+    items: [
+      ['Reageer met een emoji op workouts en reacties van vrienden: 👍 🔥 💪 👏 😂 😮 ❤️. Houd de knop ingedrukt, of tik op 🙂+. Gewoon tikken geeft nog steeds een duimpje.', 'React with an emoji to friends\' workouts and comments: 👍 🔥 💪 👏 😂 😮 ❤️. Press and hold the button, or tap 🙂+. A normal tap still gives a thumbs up.'],
+      ['Je ziet welke emoji\'s je workout kreeg, en in de melding staat welke emoji je vriend koos.', 'You see which emojis your workout got, and the notification shows which emoji your friend chose.'],
+    ],
+  },
   {
     v: '1.24.0',
     date: '2026-12-21',
