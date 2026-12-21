@@ -1,8 +1,21 @@
 // Versie en wijzigingen. Bij elke update: VERSION ophogen (ook in sw.js) en bovenaan CHANGES een blok toevoegen.
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
-export const VERSION = '1.25.0';
+// Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
+// de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
+// blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
+export const VERSION = '1.26.0';
 
 export const CHANGES = [
+  {
+    v: '1.26.0',
+    date: '2026-12-21',
+    go: { to: 'friends', label: ['Naar Vrienden', 'Go to Friends'] },
+    items: [
+      ['Krijg een melding als een vriend een training logt: zet het belletje aan op het profiel van die vriend.', 'Get notified when a friend logs a workout: turn on the bell on their profile.'],
+      ['Ook een melding als iemand met een emoji op jouw reactie reageert, en bij nieuwe reacties onder workouts waar jij ook reageerde.', 'Also get notified when someone reacts to your comment with an emoji, and about new comments on workouts you commented on.'],
+      ['Voortaan een melding als er een nieuwe versie van Gymbie is. Uitzetten kan in Instellingen › Meldingen.', 'From now on you get a notification when a new version of Gymbie is out. Turn it off in Settings › Notifications.'],
+    ],
+  },
   {
     v: '1.25.0',
     date: '2026-12-21',

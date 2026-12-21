@@ -86,12 +86,16 @@ function notifSection() {
         <div class="list-row sub col"><span class="muted small">${t('notifPreview')}</span>${notifBubble(pv)}</div>
         <button class="list-row sub" data-a="notifDoomTest">${icon('send')}<span class="lr-main">${t('notifDoomTest')}<small>${t('notifTestSub')}</small></span></button>` : ''}`;
       const social = `<button class="list-row" data-a="notifComment">${icon('chat')}<span class="lr-main">${t('notifComments')}<small>${t('notifCommentsSub')}</small></span><span class="switch ${n.comment ? 'on' : ''}"></span></button>
-        <button class="list-row" data-a="notifKudos">${icon('thumb')}<span class="lr-main">${t('notifKudos')}<small>${t('notifKudosSub')}</small></span><span class="switch ${n.kudos ? 'on' : ''}"></span></button>`;
+        <button class="list-row" data-a="notifKudos">${icon('thumb')}<span class="lr-main">${t('notifKudos')}<small>${t('notifKudosSub')}</small></span><span class="switch ${n.kudos ? 'on' : ''}"></span></button>
+        <button class="list-row" data-a="notifFriend">${icon('users')}<span class="lr-main">${t('notifFriend')}<small>${t('notifFriendSub')}</small></span><span class="switch ${n.friend ? 'on' : ''}"></span></button>
+        <button class="list-row" data-a="notifThread">${icon('chat')}<span class="lr-main">${t('notifThread')}<small>${t('notifThreadSub')}</small></span><span class="switch ${n.thread ? 'on' : ''}"></span></button>`;
+      const app = `<button class="list-row" data-a="notifUpdate">${icon('refresh')}<span class="lr-main">${t('notifUpdate')}<small>${t('notifUpdateSub')}</small></span><span class="switch ${n.update ? 'on' : ''}"></span></button>`;
       rows += `<button class="list-row" data-a="notifTest">${icon('send')}<span class="lr-main">${t('notifTest')}<small>${t('notifTestSub')}</small></span></button>`;
       const hint = `<p class="hint">${t('notifHint')}</p>`;
       return `<h2 class="list-h">${t('notifications')}</h2><div class="list-card">${rows}</div>
         <h2 class="list-h">${t('notifWorkoutH')}</h2><div class="list-card">${workout}</div>
-        <h2 class="list-h">${t('notifFriendsH')}</h2><div class="list-card">${social}</div>${hint}`;
+        <h2 class="list-h">${t('notifFriendsH')}</h2><div class="list-card">${social}</div>
+        <h2 class="list-h">${t('notifAppH')}</h2><div class="list-card">${app}</div>${hint}`;
     }
   }
   const hint = st === 'on' || st === 'off' ? `<p class="hint">${t('notifHint')}</p>` : '';
@@ -138,6 +142,9 @@ A.notifDoomTime = async () => {
 };
 A.notifComment = () => { push.setNotif({ comment: !push.notif().comment }); push.syncPrefs(); render(); };
 A.notifKudos = () => { push.setNotif({ kudos: !push.notif().kudos }); push.syncPrefs(); render(); };
+A.notifFriend = () => { push.setNotif({ friend: !push.notif().friend }); push.syncPrefs(); render(); };
+A.notifThread = () => { push.setNotif({ thread: !push.notif().thread }); push.syncPrefs(); render(); };
+A.notifUpdate = () => { push.setNotif({ update: !push.notif().update }); push.syncPrefs(); render(); };
 
 async function sendTestWith(el, custom) {
   el.disabled = true;

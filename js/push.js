@@ -14,6 +14,7 @@ const DEFAULTS = {
   on: false, rest: true, pause: true, pauseSec: 240,
   doom: false, doomSec: 300, doomTitle: '', doomBody: '',
   comment: true, kudos: true,
+  friend: true, thread: true, update: true, // 1.26.0: trainingen van vrienden, gesprekken die je volgt, updates
 };
 export const notif = () => {
   const saved = S.settings.notif || {};
@@ -89,8 +90,11 @@ async function subscription(key) {
   return sub;
 }
 
-// Voorkeuren van dit toestel gaan mee naar de server (reacties/kudos aan of uit, taal van de meldingen)
-const prefs = () => { const n = notif(); return { comment: !!n.comment, kudos: !!n.kudos, lang: S.settings.lang === 'en' ? 'en' : 'nl' }; };
+// Voorkeuren van dit toestel gaan mee naar de server (welke soorten aan of uit, taal van de meldingen)
+const prefs = () => {
+  const n = notif();
+  return { comment: !!n.comment, kudos: !!n.kudos, friend: !!n.friend, thread: !!n.thread, update: !!n.update, lang: S.settings.lang === 'en' ? 'en' : 'nl' };
+};
 async function register(sub) {
   const j = sub.toJSON();
   await cloud.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_prefs: prefs() });

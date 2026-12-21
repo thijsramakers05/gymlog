@@ -544,6 +544,9 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .sess.feed .sess-name { font-size: 16px; }
 .fs-who { margin: 0 2px 12px; }
 .friend-head { display: flex; align-items: center; gap: 14px; margin: 4px 2px 14px; }
+/* Belletje: melding als deze vriend een training logt (1.26.0) */
+.fr-alert { margin: 12px 0; }
+.fr-alert .lr-main small.warn { color: var(--danger); }
 .fh-name { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
 .ex-name.static { color: var(--text); }
 @media (max-width: 360px) { .tab { font-size: 9.5px; } }

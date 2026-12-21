@@ -8,7 +8,8 @@ export const SHARE_KEYS = ['sessions', 'templates', 'meta', 'photos', 'bodyweigh
 export const DEFAULT_SHARE = { sessions: true, templates: true, meta: false, photos: false, bodyweight: false };
 
 function blank() {
-  return { owner: myId(), profile: undefined, friendships: [], profiles: {}, stats: {}, feed: null, loadedAt: 0, loading: null, error: null, data: {} };
+  // alerts = vrienden bij wie je het belletje aanzette (1.26.0); alertsOk = de database kent het al
+  return { owner: myId(), profile: undefined, friendships: [], profiles: {}, stats: {}, feed: null, loadedAt: 0, loading: null, error: null, data: {}, alerts: new Set(), alertsOk: false };
 }
 export const F = blank();
 function ensureOwner() {
@@ -92,6 +93,7 @@ export function loadAll(force) {
       // Ook zonder vrienden: kudos, reacties en koppelingen van vroeger blijven zichtbaar in je eigen historie
       await flushTogetherQueue().catch(() => {});
       await Promise.all([
+        loadAlerts().catch(() => {}),
         loadReceived().catch(() => {}),
         loadInbox().catch(() => {}),
         loadTogether().catch(() => {}),
@@ -107,6 +109,30 @@ export function loadAll(force) {
     }
   })();
   return F.loading;
+}
+
+// ---------- Melding als een vriend een training logt (het belletje, 1.26.0) ----------
+async function loadAlerts() {
+  try {
+    const rows = await rpc('workout_alerts_mine');
+    F.alerts = new Set((rows || []).map((r) => (typeof r === 'string' ? r : r && (r.workout_alerts_mine || r.friend_id))).filter(Boolean));
+    F.alertsOk = true;
+  } catch (e) {
+    // Database nog zonder notify.sql: belletje niet tonen
+    if (e && (e.code === 'PGRST202' || e.status === 404)) F.alertsOk = false;
+    else throw e;
+  }
+}
+export const alertOn = (id) => F.alerts.has(id);
+export async function setAlert(id, on) {
+  const before = F.alerts.has(id);
+  if (on) F.alerts.add(id); else F.alerts.delete(id);
+  try {
+    await rpc('workout_alert_set', { p_friend: id, p_on: !!on });
+  } catch (e) {
+    if (before) F.alerts.add(id); else F.alerts.delete(id);
+    throw e;
+  }
 }
 
 export function loadFriend(id, force) {

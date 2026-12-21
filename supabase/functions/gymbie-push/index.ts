@@ -86,8 +86,58 @@ const sql = postgres(Deno.env.get('SUPABASE_DB_URL'), { prepare: false, max: 3, 
 // Alleen naar bekende pushdiensten sturen (ook al controleert push_subscribe dit al)
 const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)(:443)?\//;
 const URLS = { rest: '#/workout', pause: '#/workout', doom: '#/workout', test: '#/profile' };
-// Reacties en kudos: per toestel aan/uit (push_subs.prefs) en mogen langer onderweg zijn
-const SOCIAL = new Set(['comment', 'kudos']);
+// Reacties, kudos, trainingen van vrienden, gesprekken en updates: per toestel aan/uit (push_subs.prefs)
+// en mogen langer onderweg zijn
+const SOCIAL = new Set(['comment', 'kudos', 'friend', 'thread', 'update']);
+
+// ---- updatemelding (1.26.0) ----
+// Elke 10 minuten kijken welke versie er live staat; is die nieuwer dan de laatst aangekondigde,
+// dan één melding naar iedereen (push_announce). Platform-updates (only: 'android' e.d.) niet.
+const CHANGELOG_URL = 'https://gymbie.github.io/js/changelog.js';
+const unq = (s) => s.replace(/\\(.)/g, '$1');
+function parseChangelog(src) {
+  const v = /export const VERSION = '(\d{1,3}\.\d{1,3}\.\d{1,3})'/.exec(src);
+  const i = src.indexOf('export const CHANGES');
+  if (!v || i < 0) return null;
+  const rest = src.slice(i);
+  const j = rest.indexOf('items:');
+  if (j < 0) return null;
+  const head = rest.slice(0, j);
+  const bv = /v:\s*'([^']+)'/.exec(head);
+  if (!bv || bv[1] !== v[1]) return null;
+  const item = /\[\s*'((?:[^'\\]|\\.)*)'\s*,\s*'((?:[^'\\]|\\.)*)'\s*\]/.exec(rest.slice(j));
+  if (!item) return null;
+  const cut = (s) => (s.length > 160 ? s.slice(0, 157).replace(/\s+\S*$/, '') + '…' : s);
+  return { v: v[1], only: /only:\s*'/.test(head), nl: cut(unq(item[1])), en: cut(unq(item[2])) };
+}
+function newer(a, b) {
+  if (!b) return false;
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] > y[k];
+  return false;
+}
+async function checkUpdate() {
+  const [row] = await sql`update public.push_config set version_checked_at = now()
+    where id = 1 and (version_checked_at is null or version_checked_at < now() - interval '10 minutes')
+    returning last_version`;
+  if (!row) return;
+  try {
+    const res = await fetch(CHANGELOG_URL + '?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return;
+    const info = parseChangelog(await res.text());
+    if (!info || !newer(info.v, row.last_version)) return;
+    if (info.only) {
+      await sql`update public.push_config set last_version = ${info.v} where id = 1`;
+      console.log('update', info.v, 'alleen voor één platform: geen melding');
+      return;
+    }
+    const [r] = await sql`select public.push_announce(${info.v}, ${info.nl}, ${info.en}) as n`;
+    console.log('update', info.v, 'aangekondigd aan', r && r.n);
+  } catch (e) {
+    console.warn('updatecheck', String((e && e.message) || e));
+  }
+}
 const HASH_OK = /^#\/[a-z]+(\/[A-Za-z0-9_-]{1,100}){0,4}$/;
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
@@ -178,7 +228,10 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
     const cfg = await getConfig();
     if (!sameText(req.headers.get('x-gymbie-cron') || '', cfg.cron_key)) return json({ error: 'unauthorized' }, 401);
-    return json(await processDue(cfg));
+    const stats = await processDue(cfg);
+    // Na het versturen (zodat gewone meldingen nooit wachten); aangekondigde updates gaan bij de volgende ronde weg
+    await checkUpdate().catch((e) => console.warn('updatecheck', String((e && e.message) || e)));
+    return json(stats);
   } catch (e) {
     console.error(e);
     return json({ error: 'server error' }, 500);

@@ -1,5 +1,5 @@
 // Offline-cache. Verhoog VERSION bij elke update zodat iPhones de nieuwe bestanden ophalen.
-const VERSION = 'gymlog-v1.25.0';
+const VERSION = 'gymlog-v1.26.0';
 const ASSETS = [
   './',
   'index.html',
@@ -108,7 +108,7 @@ self.addEventListener('fetch', (e) => {
 // ---------- Pushmeldingen (rust voorbij, pauze, Doomscroll, test, reacties, kudos) ----------
 // iOS eist dat elke push een zichtbare melding geeft, dus altijd showNotification.
 const HASH_OK = /^#\/([a-z]+(\/[A-Za-z0-9_-]{1,100}){0,4})?$/;
-const TAGS = { rest: 'gymbie-workout', pause: 'gymbie-workout', doom: 'gymbie-workout', test: 'gymbie-test' };
+const TAGS = { rest: 'gymbie-workout', pause: 'gymbie-workout', doom: 'gymbie-workout', test: 'gymbie-test', update: 'gymbie-update' };
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }

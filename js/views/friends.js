@@ -11,6 +11,7 @@ import { columnChart, lineChart } from '../charts.js';
 import { actionSheet, confirmDialog, toast } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
+import * as push from '../push.js';
 import { commentsSection, afterComments, commentCount, togetherLine, togetherFriend, acceptInvite, ago, reactPicker, reactIcons } from './social.js';
 import { isCardio } from '../plan.js';
 import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
@@ -361,12 +362,53 @@ registerView('friend', (id) => {
       <div class="stat"><div class="stat-v">${w.thisWeek}</div><div class="stat-l">${t('thisWeek')}</div></div>
       <div class="stat"><div class="stat-v">${w.total}</div><div class="stat-l">${t('totalWorkouts')}</div></div>
     </div>
+    ${alertRow(id, share)}
     ${share.sessions ? `<div class="card"><p class="chart-title muted small">${t('workoutsPerWeek')}</p>${columnChart({ bars, height: 130 })}</div>` : ''}
     <div class="seg">${tabs.map(([k, l]) => `<button class="${ftab === k ? 'on' : ''}" data-a="frTab" data-t="${k}">${l}</button>`).join('')}</div>
     ${body}`;
 }, { tab: 'friends' });
 
 A.frTab = (el) => { ftab = el.dataset.t; render(); };
+
+// ---------- Belletje: melding als deze vriend een training logt (1.26.0) ----------
+function alertRow(id, share) {
+  if (!fr.F.alertsOk) return '';
+  const on = fr.alertOn(id);
+  const name = fr.nameOf(id);
+  let sub = t('frAlertSub');
+  if (on) {
+    const st = push.state();
+    if (!share.sessions) sub = t('frAlertNoShare', { name });
+    else if (st !== 'on') sub = t('frAlertPushOff');
+    else if (!push.notif().friend) sub = t('frAlertTypeOff');
+  }
+  const warn = on && sub !== t('frAlertSub');
+  return `<div class="list-card fr-alert"><button class="list-row" data-a="frAlert" data-id="${id}" aria-pressed="${on}">${icon('bell')}<span class="lr-main">${esc(t('frAlert', { name }))}<small class="${warn ? 'warn' : ''}">${esc(sub)}</small></span><span class="switch ${on ? 'on' : ''}"></span></button></div>`;
+}
+
+A.frAlert = async (el) => {
+  const id = el.dataset.id;
+  const on = !fr.alertOn(id);
+  const p = fr.setAlert(id, on);
+  render();
+  try {
+    await p;
+  } catch (e) {
+    toast(e && e.code === 'offline' ? t('errOffline') : errText(e), 'warn');
+    render();
+    return;
+  }
+  if (!on) { toast(t('frAlertOffToast', { name: fr.nameOf(id) }), 'bell'); return; }
+  const st = push.state();
+  if (st === 'on' && push.notif().friend) { toast(t('frAlertOnToast', { name: fr.nameOf(id) }), 'bell'); return; }
+  // Meldingen staan op dit toestel (nog) uit: uitleggen en naar de instellingen
+  const ok = await confirmDialog({
+    title: t('frAlertSetupQ'),
+    text: t(st === 'on' ? 'frAlertSetupType' : 'frAlertSetupPush', { name: fr.nameOf(id) }),
+    ok: t('frAlertSetupGo'),
+  });
+  if (ok) go('settings');
+};
 
 A.frMenu = async (el) => {
   const id = el.dataset.id;
