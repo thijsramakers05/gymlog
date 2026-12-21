@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, IN, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, startOfDay, addDays, weekStart, isoWeek, fmtDateLong, debounce, locale } from '../util.js';
-import { gymName } from '../logic.js';
+import { gymName, sortedTpls } from '../logic.js';
 import {
   SPORTS, isCardio, sportOf, sportName, dayKey, keyTs, weekDays, activeRoutine, routineById, newRoutine, setActive, deleteRoutine,
   setMode, setCycleLen, cycleDay, planFor, setDay, resetDay, moveDay, swapDays, hasPlanning, dayInfo, itemName, itemIcon, itemTpl,
@@ -16,7 +16,7 @@ import { beginWorkout } from './home.js';
 
 // ---------- Kiezen wat je op een dag doet ----------
 export async function pickPlanItem() {
-  const tpls = [...S.templates];
+  const tpls = sortedTpls();
   const v = await actionSheet({
     title: t('planAddItem'),
     options: [

@@ -319,6 +319,55 @@ export function tplLastDone(tplId) {
 
 export const resolveEx = (tpl, ti, gymId) => (!tpl.gymId && ti.alts && ti.alts[gymId]) || ti.exerciseId;
 
+// ---------- Volgorde van workouts (1.27.0) ----------
+// Elke workout kan `pos` hebben (synct mee met de workout). Zonder pos: onderaan, in de oude volgorde.
+// Gelijke pos (bijv. een kopie via Dupliceren) blijft in de volgorde van de lijst, dus direct onder het origineel.
+export function byPos(list) {
+  const num = (x) => (typeof x.pos === 'number' && isFinite(x.pos) ? x.pos : Infinity);
+  return list.map((x, i) => [x, i])
+    .sort((a, b) => { const pa = num(a[0]); const pb = num(b[0]); return pa === pb ? a[1] - b[1] : pa - pb; })
+    .map((p) => p[0]);
+}
+export const sortedTpls = () => byPos(S.templates);
+
+// Nieuwe volgorde voor een deel van de workouts (die van één gym). `moved` = de workouts die je zelf
+// verplaatste: alleen die schuiven; de rest (ook "Alle gyms"-workouts, die bij elke gym staan) houdt zijn
+// plek, zodat de volgorde bij je andere gyms niet onverwacht verandert. Daarna krijgt alles een nieuw volgnummer.
+export function setTplOrder(ids, moved) {
+  const all = sortedTpls();
+  const byId = new Map(all.map((x) => [x.id, x]));
+  if (!ids.length || ids.some((id) => !byId.has(id))) return false;
+  const old = new Map(all.map((x, i) => [x.id, i]));
+  const mv = new Set([...(moved || [])].filter((id) => ids.includes(id)));
+  const stay = ids.filter((id) => !mv.has(id));
+  const tidy = stay.length && stay.every((id, i) => !i || old.get(stay[i - 1]) < old.get(id));
+  let out;
+  if (tidy) {
+    out = all.map((x) => x.id).filter((id) => !mv.has(id));
+    ids.forEach((id, p) => {
+      if (!mv.has(id)) return;
+      const pred = p > 0 ? ids[p - 1] : null; // staat al in `out` (vaste rij of eerder geplaatst)
+      let succ = null;
+      for (let q = p + 1; q < ids.length; q++) if (!mv.has(ids[q])) { succ = ids[q]; break; }
+      // Omhoog geschoven: vlak vóór de volgende; omlaag: vlak na de vorige (zo min mogelijk verschuiven)
+      const at = succ && (pred === null || old.get(id) > old.get(succ)) ? out.indexOf(succ) : out.indexOf(pred) + 1;
+      out.splice(at, 0, id);
+    });
+  } else {
+    // Onbekend wat er verschoof: de getoonde workouts ruilen onderling van plek, de rest blijft staan
+    const pick = new Set(ids);
+    const slots = [];
+    all.forEach((x, i) => { if (pick.has(x.id)) slots.push(i); });
+    out = all.map((x) => x.id);
+    slots.forEach((slot, k) => { out[slot] = ids[k]; });
+  }
+  const list = out.map((id) => byId.get(id));
+  list.forEach((x, i) => { x.pos = i; });
+  S.templates = list;
+  persist('templates');
+  return true;
+}
+
 // ---------- Herkennen bij import ----------
 export function matchExercise(name) {
   const n = normName(name);

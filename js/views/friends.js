@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, fmtBig, fmtDate, fmtDateLong, fmtTime, fmtDurShort, relDay, isoWeek, weekStart, addDays, normName } from '../util.js';
-import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount } from '../logic.js';
+import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount, byPos } from '../logic.js';
 import { navBar, metaChips, muscleLabel, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
 import { prShort, volParts } from './summary.js';
 import { thumbForEx } from '../visual.js';
@@ -341,7 +341,7 @@ registerView('friend', (id) => {
       : d.sessions.length ? d.sessions.slice(0, 50).map((s) => feedCard(id, s)).join('') : `<p class="muted center pad">${t('noSessionsYet')}</p>`;
   } else if (ftab === 'schemas') {
     body = !share.templates ? `<p class="muted center pad">${t('notSharedTemplates', { name: fr.nameOf(id) })}</p>`
-      : d.templates.length ? d.templates.map((tp) => `<div class="card tpl">
+      : d.templates.length ? byPos(d.templates).map((tp) => `<div class="card tpl">
           <div class="tpl-name">${esc(tp.name)}</div>
           <div class="tpl-sub">${t('nExercises', { n: (tp.items || []).length })} · ${t('nSets', { n: (tp.items || []).reduce((n, it) => n + (it.sets || []).length, 0) })}${tp.gymId && d.gyms.get(tp.gymId) ? ' · ' + esc(d.gyms.get(tp.gymId).name) : ''}</div>
           <div class="tpl-ex">${(tp.items || []).map((it) => esc(fExName(d, it.exerciseId))).join(' · ')}</div>

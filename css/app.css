@@ -547,6 +547,20 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 /* Belletje: melding als deze vriend een training logt (1.26.0) */
 .fr-alert { margin: 12px 0; }
 .fr-alert .lr-main small.warn { color: var(--danger); }
+/* 1.27.0: volgorde van workouts */
+.sh-actions .sh-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; margin: -6px -4px; padding: 6px 4px; }
+.ro-list { background: var(--surface-2); border-radius: 14px; max-height: 58vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ro-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 58px; padding: 6px 6px 6px 0; border-bottom: 0.5px solid var(--line); background: var(--surface-2); -webkit-user-select: none; user-select: none; }
+.ro-row:last-child { border-bottom: 0; }
+.ro-row .lr-main { font-weight: 600; }
+.ro-row .lr-main small { font-weight: 400; }
+.ro-grip { width: 48px; align-self: stretch; display: flex; align-items: center; justify-content: center; color: var(--text-2); touch-action: none; cursor: grab; flex: none; }
+.ro-row .icon-btn:disabled { opacity: 0.25; }
+.ro-row.dragging { z-index: 2; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); background: var(--surface); }
+.ro-row.dragging .ro-grip { cursor: grabbing; color: var(--accent); }
+.ro-list.is-dragging { overflow: hidden; }
+.ro-row.ro-moved { animation: roMoved 0.7s ease-out; }
+@keyframes roMoved { from { background: var(--accent-soft, var(--surface-3)); } }
 .fh-name { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
 .ex-name.static { color: var(--text); }
 @media (max-width: 360px) { .tab { font-size: 9.5px; } }

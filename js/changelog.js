@@ -3,9 +3,18 @@
 // Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
-export const VERSION = '1.26.0';
+export const VERSION = '1.27.0';
 
 export const CHANGES = [
+  {
+    v: '1.27.0',
+    date: '2026-12-21',
+    items: [
+      ['Zet je workouts in je eigen volgorde: tik op ⇅ naast Workouts en sleep ze, of gebruik de pijltjes.', 'Put your workouts in your own order: tap ⇅ next to Workouts and drag them, or use the arrows.'],
+      ['Volgorde wijzigen kan ook via ⋯ bij een workout.', 'You can also change the order via ⋯ on a workout.'],
+      ['De volgorde gaat mee naar je andere toestellen en geldt ook bij het kiezen van een workout in je planning.', 'The order syncs to your other devices and is also used when you pick a workout in your planning.'],
+    ],
+  },
   {
     v: '1.26.0',
     date: '2026-12-21',

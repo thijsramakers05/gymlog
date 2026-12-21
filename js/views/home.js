@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, relDay, uid, clone } from '../util.js';
-import { curGym, exName, resolveEx, tplLastDone, gymName } from '../logic.js';
+import { curGym, exName, resolveEx, tplLastDone, gymName, sortedTpls, setTplOrder } from '../logic.js';
 import { pickGym } from './shared.js';
 import { startWorkout } from './workout.js';
 import { actionSheet, choose, confirmDialog, openSheet, closeSheet, toast } from '../ui.js';
@@ -29,7 +29,10 @@ function tplCard(tpl, gid) {
 }
 
 // Workouts die bij een andere gym horen (workouts voor "Alle gyms" staan al overal)
-const otherTpls = (gid) => S.templates.filter((x) => x.gymId && x.gymId !== gid);
+const otherTpls = (gid) => sortedTpls().filter((x) => x.gymId && x.gymId !== gid);
+// De workouts die op Training staan voor deze gym, in jouw volgorde
+const gymTpls = (gid) => sortedTpls().filter((x) => !x.gymId || x.gymId === gid);
+const curGid = () => { const g = curGym(); return g ? g.id : null; };
 
 function emptyCard(other) {
   if (!other) {
@@ -45,7 +48,7 @@ registerView('home', () => {
   if (enduMode()) return enduView(); // Duursport: schema's voor hardlopen, fietsen en zwemmen (views/endu.js)
   const gym = curGym();
   const gid = gym ? gym.id : null;
-  const tpls = S.templates.filter((x) => !x.gymId || x.gymId === gid);
+  const tpls = gymTpls(gid);
   const other = otherTpls(gid).length;
   return `<header class="big-head">${modeTitle()}<button class="head-pill" data-a="go" data-to="exercises">${icon('list', 'sm')}<span>${t('tabExercises')}</span></button></header>
     ${planStrip()}
@@ -53,7 +56,7 @@ registerView('home', () => {
     <button class="gym-chip" data-a="homeGym">${icon('pin')}<span>${esc(gym ? gym.name : t('chooseGym'))}</span>${icon('chevD', 'sm')}</button>
     <div class="start-row"><button class="btn secondary start-empty" data-a="startEmpty">${icon('plus')}<span>${t('startEmptyShort')}</span></button><button class="btn secondary start-cardio" data-a="logCardio">${icon('run')}<span>${t('cdLogShort')}</span></button></div>
     <div class="section-head"><h2>${t('workouts')}</h2>
-      <div class="sh-actions"><button class="link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('import')}</button><button class="link" data-a="newTpl">${icon('plus', 'sm')} ${t('new')}</button></div></div>
+      <div class="sh-actions">${tpls.length > 1 ? `<button class="link sh-icon" data-a="tplOrder" aria-label="${t('tplOrder')}" title="${t('tplOrder')}">${icon('sort')}</button>` : ''}<button class="link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('import')}</button><button class="link" data-a="newTpl">${icon('plus', 'sm')} ${t('new')}</button></div></div>
     ${tpls.length ? tpls.map((x) => tplCard(x, gid)).join('') : emptyCard(other && gid)}
     ${other && tpls.length ? `<p class="muted center small">${t('otherGymWorkouts2', { n: other })} ${gid ? `<button class="link small" data-a="takeOver">${t('takeOverHere')}</button>` : ''}</p>` : ''}`;
 }, { tab: 'home' });
@@ -208,10 +211,12 @@ A.tplMenu = async (el) => {
       { label: t('start'), value: 'start', icon: 'play' },
       { label: t('edit'), value: 'edit', icon: 'note' },
       { label: t('duplicate'), value: 'dup', icon: 'copy' },
+      gymTpls(curGid()).length > 1 ? { label: t('tplOrder'), value: 'order', icon: 'sort' } : null,
       { label: t('delete'), value: 'del', icon: 'trash', danger: true },
-    ],
+    ].filter(Boolean),
   });
-  if (v === 'start') beginWorkout(tpl);
+  if (v === 'order') A.tplOrder();
+  else if (v === 'start') beginWorkout(tpl);
   else if (v === 'edit') go('tpl/' + tpl.id);
   else if (v === 'dup') {
     const c = clone(tpl);
@@ -226,3 +231,110 @@ A.tplMenu = async (el) => {
     if (ok) { S.templates = S.templates.filter((x) => x.id !== tpl.id); persist('templates'); render(); }
   }
 };
+
+// ---------- Volgorde van de workouts (1.27.0) ----------
+// Alleen de workouts die je nu op Training ziet; workouts van andere gyms houden hun plek (setTplOrder).
+let ord = null;
+
+function ordRows() {
+  const n = ord.ids.length;
+  return ord.ids.map((id, i) => {
+    const x = S.templates.find((z) => z.id === id);
+    if (!x) return '';
+    return `<div class="ro-row${ord.hl === id ? ' ro-moved' : ''}" data-id="${id}">
+      <span class="ro-grip" aria-hidden="true">${icon('grip')}</span>
+      <span class="lr-main">${esc(x.name)}<small>${x.gymId ? '' : t('allGyms') + ' · '}${t('nExercises', { n: x.items.length })}</small></span>
+      <button class="icon-btn" data-a="ordMove" data-id="${id}" data-d="-1" aria-label="${t('moveUp')}" ${i ? '' : 'disabled'}>${icon('up', 'sm')}</button>
+      <button class="icon-btn" data-a="ordMove" data-id="${id}" data-d="1" aria-label="${t('moveDown')}" ${i < n - 1 ? '' : 'disabled'}>${icon('down', 'sm')}</button>
+    </div>`;
+  }).join('');
+}
+
+function ordRedraw() {
+  const list = document.querySelector('[data-ro-list]');
+  if (list) list.innerHTML = ordRows();
+}
+
+A.tplOrder = () => {
+  const ids = gymTpls(curGid()).map((x) => x.id);
+  if (ids.length < 2) return;
+  ord = { ids, start: ids.join(','), hl: null, moved: new Set() };
+  const html = `<div class="as-title">${t('tplOrderTitle')}<small>${t('tplOrderSub')}</small></div>
+    <div class="ro-list" data-ro-list>${ordRows()}</div>
+    <div class="pick-btns"><button class="btn secondary" data-a="closeSheet">${t('cancel')}</button><button class="btn primary" data-a="ordDone">${t('save')}</button></div>`;
+  const wrap = openSheet(html, { cls: 'as tpl-order', onClose: () => { ord = null; } });
+  ordDrag(wrap.querySelector('[data-ro-list]'));
+};
+
+A.ordMove = (el) => {
+  if (!ord) return;
+  const i = ord.ids.indexOf(el.dataset.id);
+  const j = i + Number(el.dataset.d);
+  if (i < 0 || j < 0 || j >= ord.ids.length) return;
+  [ord.ids[i], ord.ids[j]] = [ord.ids[j], ord.ids[i]];
+  ord.hl = el.dataset.id;
+  ord.moved.add(el.dataset.id);
+  ordRedraw();
+  // Focus op hetzelfde pijltje houden, zodat je snel meerdere keren kunt tikken
+  const again = document.querySelector(`[data-ro-list] [data-a="ordMove"][data-id="${el.dataset.id}"][data-d="${el.dataset.d}"]`);
+  if (again && !again.disabled) again.focus({ preventScroll: true });
+};
+
+A.ordDone = () => {
+  if (!ord) return;
+  const { ids, start, moved } = ord;
+  closeSheet();
+  if (ids.join(',') === start) return;
+  setTplOrder(ids, moved);
+  render();
+  toast(t('tplOrderSaved'));
+};
+
+// Slepen aan ≡: de rij volgt je vinger en wisselt van plek zodra je half over de buurman bent.
+function ordDrag(list) {
+  if (!list) return;
+  let d = null;
+  list.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.ro-grip');
+    if (!grip || d || !ord) return;
+    e.preventDefault();
+    const row = grip.closest('.ro-row');
+    try { grip.setPointerCapture(e.pointerId); } catch (_) { /* oudere browsers */ }
+    d = { row, pid: e.pointerId, y: e.clientY };
+    row.classList.add('dragging');
+    list.classList.add('is-dragging');
+  });
+  list.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.pid) return;
+    e.preventDefault();
+    const { row } = d;
+    let dy = e.clientY - d.y;
+    for (let guard = 0; guard < 50; guard++) {
+      const prev = row.previousElementSibling;
+      const next = row.nextElementSibling;
+      const before = row.offsetTop;
+      if (dy < 0 && prev && -dy > prev.offsetHeight / 2) list.insertBefore(row, prev);
+      else if (dy > 0 && next && dy > next.offsetHeight / 2) list.insertBefore(next, row);
+      else break;
+      d.y += row.offsetTop - before; // de rij staat nu ergens anders: beginpunt meeschuiven
+      dy = e.clientY - d.y;
+    }
+    row.style.transform = `translateY(${dy}px)`;
+  });
+  const end = (e) => {
+    if (!d || e.pointerId !== d.pid) return;
+    const id = d.row.dataset.id;
+    d.row.style.transform = '';
+    d.row.classList.remove('dragging');
+    list.classList.remove('is-dragging');
+    d = null;
+    if (!ord) return;
+    const ids = [...list.querySelectorAll('.ro-row')].map((r) => r.dataset.id);
+    if (ids.join(',') !== ord.ids.join(',')) ord.moved.add(id);
+    ord.ids = ids;
+    ord.hl = id;
+    ordRedraw(); // pijltjes bijwerken
+  };
+  list.addEventListener('pointerup', end);
+  list.addEventListener('pointercancel', end);
+}

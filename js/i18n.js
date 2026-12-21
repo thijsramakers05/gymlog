@@ -88,6 +88,10 @@ const D = {
   // Startscherm
   startEmpty: ['Lege workout starten', 'Start empty workout'],
   workouts: ['Workouts', 'Workouts'],
+  tplOrder: ['Volgorde wijzigen', 'Change order'],
+  tplOrderTitle: ['Volgorde van je workouts', 'Order of your workouts'],
+  tplOrderSub: ['Sleep aan ≡ of tik op de pijltjes.', 'Drag ≡ or tap the arrows.'],
+  tplOrderSaved: ['Volgorde opgeslagen', 'Order saved'],
   import: ['Importeren', 'Import'],
   importSchedule: ['Schema importeren', 'Import schedule'],
   newWorkout: ['Nieuwe workout', 'New workout'],
