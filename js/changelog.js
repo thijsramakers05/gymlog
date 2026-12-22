@@ -3,9 +3,19 @@
 // Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
-export const VERSION = '1.27.0';
+export const VERSION = '1.28.0';
 
 export const CHANGES = [
+  {
+    v: '1.28.0',
+    date: '2026-12-22',
+    go: { to: 'food', label: ['Naar Voeding', 'Go to Food'] },
+    items: [
+      ['Geef je eigen maaltijden een foto: tik bij het maken of aanpassen van een maaltijd op Foto toevoegen.', 'Give your own meals a photo: tap Add photo when you make or edit a meal.'],
+      ['Je ziet de foto bij je maaltijden en in je dagboek, ook op je andere toestellen.', 'You see the photo with your meals and in your diary, on your other devices too.'],
+      ['Met plus en min pas je de hoeveelheid snel aan bij producten, Snel kcal en het aantal porties van een recept.', 'Use plus and minus to quickly change the amount for products, Quick kcal and the number of servings of a recipe.'],
+    ],
+  },
   {
     v: '1.27.0',
     date: '2026-12-21',

@@ -227,6 +227,14 @@ export function saveMeal(ml) {
   persist('meals');
   return ml;
 }
+export function deleteMeal(id) {
+  S.meals = S.meals.filter((m) => m.id !== id);
+  persist('meals');
+  if (hasMealPhoto(id)) deletePhoto(mealPhotoKey(id));
+}
+// Eigen foto van een maaltijd (1.28.0), synchroniseert mee zoals de andere foto's
+export const mealPhotoKey = (id) => 'meal|' + id;
+export const hasMealPhoto = (id) => !!id && photoKeys.has(mealPhotoKey(id));
 
 // Onthouden wat je het laatst at (voor "recent" en als standaardhoeveelheid)
 export function markUsed(food, amt, por) {

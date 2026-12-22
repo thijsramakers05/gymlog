@@ -1,5 +1,5 @@
 // Voeding: dagboek per dag met doelen, toevoegen via zoeken/scannen, eigen producten en vaste maaltijden.
-import { S, persist, putPhoto, deletePhoto } from '../store.js';
+import { S, putPhoto, deletePhoto } from '../store.js';
 import { A, IN, CH, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, fmtNum, fmtBig, fmtDate, fmtDateLong, uid, parseNum, debounce, clone } from '../util.js';
@@ -42,6 +42,28 @@ function amountText(e) {
   return `${gTxt(e.g)} ${unitOf(e)}`;
 }
 
+// ---------- Plus en min bij een hoeveelheid (1.28.0) ----------
+// Getalveld met een min- en plusknop; act = naam van de input-actie die het scherm bijwerkt
+const stepper = ({ id, act, value, step, cls = '', label = '' }) => `<button type="button" class="icon-btn" data-a="numStep" data-for="${id}" data-step="${step}" data-d="-1" aria-label="−">${icon('minus')}</button>
+      <input class="in ${cls}" id="${id}" data-in="${act}" inputmode="decimal" value="${fmtNum(value)}" autocomplete="off"${label ? ` aria-label="${esc(label)}"` : ''}>
+      <button type="button" class="icon-btn" data-a="numStep" data-for="${id}" data-step="${step}" data-d="1" aria-label="+">${icon('plus')}</button>`;
+// Naar het volgende veelvoud van de stap (1 → 1½ → 2, 85 g → 90 g). Min gaat niet lager dan één stap;
+// een kleinere, zelf getypte waarde blijft dan staan.
+function stepTo(cur, d, step) {
+  const k = cur / step;
+  if (d > 0) return Math.round((Math.floor(k + 1e-9) + 1) * step * 100) / 100;
+  const next = Math.round((Math.ceil(k - 1e-9) - 1) * step * 100) / 100;
+  return next >= step ? next : cur > 0 ? Math.min(cur, step) : step;
+}
+A.numStep = (el) => {
+  const i = document.getElementById(el.dataset.for);
+  if (!i) return;
+  i.value = fmtNum(stepTo(Math.max(0, parseNum(i.value) || 0), +el.dataset.d, +el.dataset.step));
+  i.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const POR_STEP = 0.5;
+const unitStep = (f) => (unitOf(f) === 'ml' ? 50 : 10);
+
 // ---------- Foto's en icoontjes ----------
 // Icoon en kleur per NEVO-productgroep (volgorde zoals in data/nevo.json)
 const GROUP_ICON = ['potato', 'grain', 'carrot', 'food', 'egg', 'meat', 'fish', 'pea', 'bowl', 'leaf', 'nut', 'bread', 'cookie',
@@ -54,7 +76,7 @@ const OFF_IMG = /^https:\/\/images\.openfoodfacts\.org\/images\/products\/[\w./-
 // Miniatuur: eigen foto, anders de foto van Open Food Facts, anders een icoontje
 function foodThumb(f, cls = '') {
   if (f.src === 'quick') return `<span class="fd-th t-o ${cls}">${icon('flame')}</span>`;
-  if (f.src === 'meal') return `<span class="fd-th t-o ${cls}">${icon('bowl')}</span>`;
+  if (f.src === 'meal') return F.hasMealPhoto(f.id) ? `<span class="fd-th photo own ${cls}">${photoImg(F.mealPhotoKey(f.id))}</span>` : `<span class="fd-th t-o ${cls}">${icon('bowl')}</span>`;
   if (F.hasOwnPhoto(f.id)) return `<span class="fd-th photo own ${cls}">${photoImg(F.photoKey(f.id))}</span>`;
   const g = F.groupOf(f);
   const ic = g != null ? GROUP_ICON[g] || 'food' : f.src === 'nevo' ? 'food' : 'box';
@@ -63,7 +85,7 @@ function foodThumb(f, cls = '') {
     ? `<img src="${esc(f.img)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" onerror="this.parentNode.classList.remove('photo');this.remove()">` : '';
   return `<span class="fd-th t-${tone} ${img ? 'photo' : ''} ${cls}">${icon(ic)}${img}</span>`;
 }
-const entryFood = (e) => (e.food && F.foodById(e.food)) || { id: e.food, src: e.src };
+const entryFood = (e) => (e.src === 'meal' ? { id: e.mealId, src: 'meal' } : (e.food && F.foodById(e.food)) || { id: e.food, src: e.src });
 const nevoThumbFood = (r) => ({ id: 'nevo-' + r.code, src: 'nevo', group: r.group });
 const hasAnyPhoto = (f) => F.hasOwnPhoto(f.id) || !!(f.img && OFF_IMG.test(f.img));
 const photoField = (ctx) => `<input type="file" accept="${IMG_ACCEPT}" class="vh" data-ch="foodPhoto" data-ctx="${ctx}">`;
@@ -371,7 +393,7 @@ function addListHTML(key, m) {
         const sv = F.mealServes(ml);
         const k = F.mealTotals(ml, 1).kcal;
         const sub = [sv !== 1 ? t('mlRecipeFor', { n: fmtNum(sv) }) : '', ml.items.map((e) => F.entryName(e) || t('foodQuick')).join(', ')].filter(Boolean).join(' · ');
-        return `<div class="fd-res"><button class="fd-ml-pick" data-a="foodAddMeal" data-id="${ml.id}">${foodThumb({ src: 'meal' })}<span class="fd-row-main"><b>${esc(ml.name)}</b><small>${esc(sub)}</small></span></button><span class="fd-res-k">${kcalTxt(k)}<small>${t('mlKcalPor')}</small></span><button class="icon-btn" data-a="foodMealEdit" data-id="${ml.id}" aria-label="${t('more')}">${icon('more')}</button></div>`;
+        return `<div class="fd-res"><button class="fd-ml-pick" data-a="foodAddMeal" data-id="${ml.id}">${foodThumb({ src: 'meal', id: ml.id })}<span class="fd-row-main"><b>${esc(ml.name)}</b><small>${esc(sub)}</small></span></button><span class="fd-res-k">${kcalTxt(k)}<small>${t('mlKcalPor')}</small></span><button class="icon-btn" data-a="foodMealEdit" data-id="${ml.id}" aria-label="${t('more')}">${icon('more')}</button></div>`;
       }).join('')}</div>`
       : `<p class="muted center small pad">${t('foodNoMeals')}</p>`;
     list += `<button class="btn secondary btn-block" data-a="mlNew">${icon('plus', 'sm')} ${t('mlNew')}</button>`;
@@ -495,7 +517,6 @@ A.foodPickOnline = (el) => {
 // ---------- Maaltijd toevoegen: kies het aantal porties ----------
 // ma.src = de maaltijd (S.meals) of, bij aanpassen, de dagboekregel; alles wordt naar het aantal porties omgerekend
 let ma = null;
-const MA_STEP = 0.5;
 function partsHTML(parts) {
   return parts.map((p) => {
     const amt = amountText(p);
@@ -511,12 +532,10 @@ function maHTML() {
   const src = ma.src;
   const ml = F.mealById(src.src === 'meal' ? src.mealId : src.id);
   const sv = src.src === 'meal' ? null : F.mealServes(src);
-  return `<div class="fd-am-head">${foodThumb({ src: 'meal' }, 'lg')}<div><h3 class="sheet-title">${esc(src.name)}</h3>
+  return `<div class="fd-am-head">${foodThumb({ src: 'meal', id: src.src === 'meal' ? src.mealId : src.id }, 'lg')}<div><h3 class="sheet-title">${esc(src.name)}</h3>
       <div class="muted small">${sv && sv !== 1 ? t('mlRecipeFor', { n: fmtNum(sv) }) : t('foodMeal')}</div></div></div>
     <div class="ml-step">
-      <button class="icon-btn" data-a="maStep" data-d="-1" aria-label="−">${icon('minus')}</button>
-      <input class="in fd-am-in" id="ma-amt" data-in="maAmt" inputmode="decimal" value="${fmtNum(ma.amt)}" autocomplete="off">
-      <button class="icon-btn" data-a="maStep" data-d="1" aria-label="+">${icon('plus')}</button>
+      ${stepper({ id: 'ma-amt', act: 'maAmt', value: ma.amt, step: POR_STEP, cls: 'fd-am-in' })}
       <span class="ml-step-l" id="ma-unit">${t(ma.amt === 1 ? 'mlPortionWord1' : 'mlPortionWord')}</span>
     </div>
     <div class="fd-tot" id="ma-tot">${maTotalsHTML()}</div>
@@ -542,16 +561,6 @@ function maRefresh() {
   if (u) u.textContent = t(ma.amt === 1 ? 'mlPortionWord1' : 'mlPortionWord');
 }
 IN.maAmt = (el) => { ma.amt = parseNum(el.value) || 0; maRefresh(); };
-A.maStep = (el) => {
-  const d = +el.dataset.d;
-  // Naar de volgende halve portie (1 → 1½ → 2), niet lager dan een halve
-  const cur = ma.amt || 0;
-  const next = d > 0 ? Math.floor(cur / MA_STEP + 1e-9) * MA_STEP + MA_STEP : Math.ceil(cur / MA_STEP - 1e-9) * MA_STEP - MA_STEP;
-  ma.amt = Math.max(MA_STEP, Math.round(next * 100) / 100);
-  const i = document.getElementById('ma-amt');
-  if (i) i.value = fmtNum(ma.amt);
-  maRefresh();
-};
 A.maMeal = (el) => {
   ma.meal = el.dataset.m;
   sheetEl().querySelectorAll('[data-a="maMeal"]').forEach((b) => b.classList.toggle('on', b.dataset.m === ma.meal));
@@ -596,16 +605,22 @@ A.foodMealEdit = async (el) => {
   if (v === 'edit') openEditor(ml);
   else if (v === 'del') {
     const ok = await confirmDialog({ title: t('foodDeleteMealQ'), text: ml.name, ok: t('delete'), danger: true });
-    if (ok) { S.meals = S.meals.filter((x) => x.id !== ml.id); persist('meals'); refreshList(); }
+    if (ok) { forgetPhoto(F.mealPhotoKey(ml.id)); F.deleteMeal(ml.id); refreshList(); }
   }
 };
 
 // ---------- Maaltijd maken of aanpassen ----------
-// draft = kopie van de maaltijd waar je mee bezig bent; pas bij Opslaan komt hij in S.meals
+// draft = kopie van de maaltijd waar je mee bezig bent; pas bij Opslaan komt hij in S.meals.
+// draft.photo = gekozen foto ({ blob, url }) of { del: true }; ook die wordt pas bij Opslaan bewaard of gewist.
 let draft = null;
+function dropDraft() {
+  if (draft && draft.photo && draft.photo.url) URL.revokeObjectURL(draft.photo.url);
+  draft = null;
+}
 function openEditor(ml) {
   const key = add.key || F.todayKey();
   const m = add.m || F.mealNow();
+  dropDraft();
   draft = ml
     ? { ...clone(ml), serves: F.mealServes(ml), isNew: false, key, m, dirty: false }
     : { id: uid(), name: '', serves: 1, items: [], isNew: true, key, m, dirty: false };
@@ -624,13 +639,55 @@ function draftSumHTML() {
   return `<div class="ml-sum-row"><span class="muted small">${t('mlPerPortion')}</span><div>${line(per)}</div></div>
     ${sv !== 1 ? `<div class="ml-sum-row"><span class="muted small">${t('mlWhole', { n: fmtNum(sv) })}</span><div>${line(F.mealTotals({ ...draft, serves: sv }, sv))}</div></div>` : ''}`;
 }
+// Foto van de maaltijd: toevoegen, vervangen of weghalen
+const draftHasPhoto = () => (draft.photo ? !!draft.photo.blob : F.hasMealPhoto(draft.id));
+function mlPhotoHTML() {
+  const has = draftHasPhoto();
+  const thumb = draft.photo && draft.photo.url ? `<span class="fd-th photo own lg"><img src="${draft.photo.url}" alt=""></span>`
+    : foodThumb({ src: 'meal', id: has ? draft.id : null }, 'lg');
+  return `<div class="pf-photo" id="ml-photo">${thumb}<div class="pf-photo-btns">
+      <label class="btn secondary">${icon('camera', 'sm')} ${t(has ? 'changePhoto' : 'addPhoto')}<input type="file" accept="${IMG_ACCEPT}" class="vh" data-ch="mlPhoto"></label>
+      ${has ? `<button class="btn danger-ghost" data-a="mlPhotoDel">${icon('trash', 'sm')} ${t('deletePhoto')}</button>` : ''}
+    </div></div>`;
+}
+function setDraftPhoto(photo) {
+  if (draft.photo && draft.photo.url) URL.revokeObjectURL(draft.photo.url);
+  draft.photo = photo;
+  draft.dirty = true;
+  const row = document.getElementById('ml-photo');
+  if (row) row.outerHTML = mlPhotoHTML();
+}
+CH.mlPhoto = async (el) => {
+  const file = el.files && el.files[0];
+  const d = draft;
+  el.value = '';
+  if (!file || !d) return;
+  try {
+    const blob = await resizeImage(file, 800);
+    if (!blob) throw new Error('resize');
+    if (draft === d) setDraftPhoto({ blob, url: URL.createObjectURL(blob) });
+  } catch (e) {
+    console.error(e);
+    toast(t('photoFailed'));
+  }
+};
+A.mlPhotoDel = () => setDraftPhoto({ del: true });
+async function saveDraftPhoto({ id, photo }) {
+  if (!photo) return;
+  const key = F.mealPhotoKey(id);
+  if (!photo.blob && !F.hasMealPhoto(id)) return;
+  forgetPhoto(key);
+  if (photo.blob) await putPhoto(key, photo.blob); else await deletePhoto(key);
+}
+
 registerView('mealedit', (id) => {
   if (!draft || draft.id !== id) return notFound();
   const rows = draft.items.map((e) => `<button class="fd-row" data-a="mlIng" data-id="${e.id}">${foodThumb(entryFood(e), 'sm')}<span class="fd-row-main"><b>${esc(F.entryName(e) || t('foodQuick'))}</b><small>${esc([e.brand, amountText(e)].filter(Boolean).join(' · '))}</small></span><span class="fd-row-kcal">${kcalTxt(e.n.kcal)}</span></button>`).join('');
   return `<div class="nav"><div class="nav-l"><button class="nav-back" data-a="mlCancel">${icon('chevL')}<span>${t('back')}</span></button></div><div class="nav-title">${esc(t(draft.isNew ? 'mlNew' : 'mlEdit'))}</div><div class="nav-r"><button class="link strong" data-a="mlSave">${t('save')}</button></div></div>
     <div class="card">
+      ${mlPhotoHTML()}
       <label class="field"><span>${t('foodName')}</span><input id="ml-name" data-in="mlName" value="${esc(draft.name)}" placeholder="${t('mlNamePh')}" autocomplete="off"></label>
-      <label class="field ml-serves"><span>${t('mlServes')}</span><input id="ml-serves" data-in="mlServes" inputmode="decimal" value="${fmtNum(draft.serves)}" autocomplete="off"></label>
+      <div class="field ml-serves"><span>${t('mlServes')}</span><div class="ml-step">${stepper({ id: 'ml-serves', act: 'mlServes', value: draft.serves, step: 1, label: t('mlServes') })}</div></div>
       <p class="muted small">${t('mlServesHint')}</p>
     </div>
     <div class="card fd-meal">
@@ -657,34 +714,39 @@ A.mlIng = (el) => {
   if (e.src === 'quick' || !e.food) { openQuick(null, null, e, draft.id); return; }
   openAmount(entryToFood(e), { key: draft.key, meal: draft.m, entry: e, ing: draft.id });
 };
-A.mlSave = () => {
+A.mlSave = async () => {
+  if (!draft || draft.saving) return;
   const name = (draft.name || '').trim();
   if (!name) { const i = document.getElementById('ml-name'); if (i) i.focus(); toast(t('mlNeedName'), 'warn'); return; }
   if (!draft.items.length) { toast(t('mlNeedIng'), 'warn'); return; }
   if (!(draft.serves > 0)) { const i = document.getElementById('ml-serves'); if (i) i.focus(); return; }
   const old = F.mealById(draft.id);
-  const { isNew, key, m, dirty, ...ml } = draft; // eslint-disable-line no-unused-vars
+  const { isNew, key, m, dirty, photo, saving, ...ml } = draft; // eslint-disable-line no-unused-vars
   F.saveMeal({ ...(old || {}), ...ml, name, serves: draft.serves });
-  draft = null;
-  toast(t('foodMealSaved'), 'check');
+  draft.saving = true; // niet twee keer opslaan als je nog eens tikt
+  let photoOk = true;
+  try { await saveDraftPhoto(draft); } catch (e) { console.error(e); photoOk = false; }
+  dropDraft();
+  if (photoOk) toast(t('foodMealSaved'), 'check'); else toast(t('photoFailed'), 'warn');
   back(`foodadd/${key}/${m}/meals`);
 };
 A.mlCancel = async () => {
+  if (draft && draft.saving) return;
   if (draft && draft.dirty) {
     const ok = await confirmDialog({ title: t('mlDiscardQ'), ok: t('mlDiscard'), danger: true });
     if (!ok) return;
   }
   const to = draft ? `foodadd/${draft.key}/${draft.m}/meals` : 'food';
-  draft = null;
+  dropDraft();
   back(to);
 };
 A.mlDel = async () => {
   const ok = await confirmDialog({ title: t('foodDeleteMealQ'), text: draft.name, ok: t('delete'), danger: true });
   if (!ok) return;
   const to = `foodadd/${draft.key}/${draft.m}/meals`;
-  S.meals = S.meals.filter((x) => x.id !== draft.id);
-  persist('meals');
-  draft = null;
+  forgetPhoto(F.mealPhotoKey(draft.id));
+  F.deleteMeal(draft.id);
+  dropDraft();
   back(to);
 };
 // Ingrediënt in de maaltijd zetten (nieuw of aangepast); vanuit het zoekscherm terug naar de maaltijd
@@ -767,7 +829,7 @@ function amountHTML() {
       <div><h3 class="sheet-title">${esc(F.foodName(f))}</h3><div class="muted small">${esc([f.brand, srcLabel(f), f.code].filter(Boolean).join(' · '))}</div></div>
       <button class="icon-btn fd-star ${f.fav ? 'on' : ''}" data-a="foodFav" aria-label="${t('foodFavs')}">${icon('star')}</button></div>
     ${cta}
-    <div class="fd-am-row"><input class="in fd-am-in" id="fd-amt" data-in="foodAmt" inputmode="decimal" value="${fmtNum(am.amt)}" autocomplete="off">
+    <div class="fd-am-row"><div class="ml-step wide">${stepper({ id: 'fd-amt', act: 'foodAmt', value: am.amt, step: am.por >= 0 ? POR_STEP : unitStep(f), cls: 'fd-am-in' })}</div>
       <div class="chips-scroll fd-units">${unitChips.map(([i, l]) => `<button class="fchip ${am.por === i ? 'on' : ''}" data-a="foodUnit" data-i="${i}">${esc(l)}</button>`).join('')}<button class="fchip ghost" data-a="foodAddPortion">+ ${t('foodPortion')}</button></div></div>
     <div class="fd-tot" id="fd-tot">${totalsHTML()}</div>
     ${am.ing ? '' : mealPick(am.meal, 'foodAmMeal')}
@@ -953,7 +1015,7 @@ function openQuick(key, meal, entry, ing) {
   openSheet(`<h3 class="sheet-title">${t('foodQuick')}</h3>
     <label class="field"><span>${t('foodQuickName')}</span><input id="qa-name" value="${esc(entry ? entry.name : '')}" placeholder="${t('foodQuickNamePh')}" autocomplete="off"></label>
     <div class="field-row qa-por"><label class="field"><span>${t('foodQuickPor')}</span><input id="qa-por" value="${esc(entry && entry.por ? entry.por.name : '')}" placeholder="${t('foodQuickPorPh')}" autocomplete="off"></label>
-      <label class="field"><span>${t('foodQuickCount')}</span><input id="qa-count" data-in="qaCount" inputmode="decimal" value="${fmtNum(entry ? F.quickCount(entry) : 1)}" autocomplete="off"></label></div>
+      <div class="field"><span>${t('foodQuickCount')}</span><div class="ml-step">${stepper({ id: 'qa-count', act: 'qaCount', value: entry ? F.quickCount(entry) : 1, step: POR_STEP, label: t('foodQuickCount') })}</div></div></div>
     <p class="field-l qa-per">${t('foodQuickPer')}</p>
     <div class="field-row"><label class="field"><span>kcal</span><input id="qa-kcal" data-in="qaCount" inputmode="decimal" value="${v(n.kcal)}"></label>
       <label class="field"><span>${t('nut_p')} (g)</span><input id="qa-p" data-in="qaCount" inputmode="decimal" value="${v(n.p)}"></label></div>

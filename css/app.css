@@ -971,6 +971,14 @@ button.fd-res:active, .fd-res button.fd-row-main:active { background: var(--surf
 .ml-step { display: flex; align-items: center; gap: 8px; }
 .ml-step .fd-am-in { width: 92px; flex: none; text-align: center; padding: 0 6px; }
 .ml-step .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); flex: none; }
+/* 1.28.0: plus en min ook bij producten (breed) en in formuliervelden */
+.ml-step.wide .fd-am-in { flex: 1; width: auto; min-width: 0; }
+.qa-por .field { min-width: 0; }
+.field .ml-step { gap: 6px; }
+.field .ml-step input { flex: 1; width: 0; min-width: 0; padding: 0 4px; text-align: center; }
+:root[data-dark] .sheet .ml-step .icon-btn { background: var(--surface-3); color: var(--text); }
+.field .ml-step .icon-btn { width: 40px; height: 40px; }
+.ml-serves .ml-step { max-width: 210px; }
 .ml-step-l { font-size: 17px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
 .ml-parts { background: var(--surface-2); border-radius: 12px; padding: 4px 12px; margin-bottom: 12px; }
 .ml-part { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14.5px; border-bottom: 0.5px solid var(--line); }
@@ -1105,6 +1113,8 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .pf-photo-btns { flex: 1; display: flex; flex-direction: column; gap: 6px; }
 .pf-photo-btns .btn { height: 40px; justify-content: center; }
 .pf-photo + .muted { margin: 0 0 12px; }
+.card .pf-photo { margin-top: 4px; }
+.card .pf-photo .btn.secondary { background: var(--surface-2); box-shadow: none; }
 /* ---------- Online zoeken (1.12.0) ---------- */
 .fd-online-wait { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 14px 0 6px; font-size: 13.5px; color: var(--text-3); }
 .fd-online-wait { animation: fd-pulse 0.9s ease-in-out infinite alternate; }
