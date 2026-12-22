@@ -10,6 +10,7 @@ import { confirmDialog, toast } from '../ui.js';
 import { isIOS } from '../device.js';
 import * as cloud from '../cloud.js';
 import * as G from '../garmin.js';
+import { watchSection, watchPaired } from './watch.js';
 
 const KEY_URL = 'https://connect.garmin.com/app/settings/personalApiToken';
 const SHORTCUT_URL = 'garmin/Gymbie-Garmin.shortcut';
@@ -21,7 +22,7 @@ let shortcutOk = null; // staat het opdracht-bestand online? (null = nog niet ge
 
 // Korte status voor de rij in Instellingen
 export function garminSub() {
-  if (!G.connected()) return t('gNotConnected');
+  if (!G.connected()) return t(watchPaired() ? 'gwPaired' : 'gNotConnected');
   const ld = G.lastDrop();
   return ld ? t('gConnectedLast', { when: relDay(ld) }) : t('gConnectedNone');
 }
@@ -150,7 +151,7 @@ registerView('garmin', () => {
       <button class="btn primary btn-block" data-a="go" data-to="account">${t('accountLogin')}</button></div>`;
   }
   if (!G.connected()) {
-    return `${head}<div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p></div>${setupSteps()}`;
+    return `${head}${watchSection()}<div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p></div>${setupSteps()}`;
   }
   const ld = G.lastDrop();
   const bad = !!G.dropProblem();
@@ -168,7 +169,8 @@ registerView('garmin', () => {
     </div>
     <p class="hint">${t('gHowWorks')}</p>
     ${setup || linkText ? setupSteps() : `<div class="list-card"><button class="list-row" data-a="gSetup">${icon('phone')}<span class="lr-main">${t('gSetupAgain')}<small>${t('gSetupAgainSub')}</small></span></button></div>`}
-    <div class="list-card"><button class="list-row danger" data-a="gDisconnect">${icon('trash')}<span class="lr-main">${t('gDisconnect')}</span></button></div>`;
+    <div class="list-card"><button class="list-row danger" data-a="gDisconnect">${icon('trash')}<span class="lr-main">${t('gDisconnect')}</span></button></div>
+    ${watchSection()}`;
 }, { tab: 'profile' });
 
 A.gSetup = () => { setup = true; render(); };

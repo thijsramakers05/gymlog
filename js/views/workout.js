@@ -325,9 +325,8 @@ function applyStep(itemId, i, field, d) {
 // Records: zwaarste gewicht, beste geschatte 1RM, of een rep-record (nog nooit zoveel reps met
 // dit gewicht of zwaarder; zo kan ook een back-off set een record zijn). Alleen binnen hetzelfde
 // materiaal, en op een kabelstation alleen dat station (andere katrol = ander gewicht).
-function prCheck(it, set) {
+function prCheck(it, set, w) {
   if (!isWork(set) || !set.reps) return null;
-  const w = W();
   const r = records(it.exerciseId, w.gymId, w.id, stIt(it), eqIt(it));
   if (!r.maxKg) return null;
   const kg = effKg(set, it.exerciseId, w.gymId, eqIt(it), stIt(it)) || 0;
@@ -351,16 +350,15 @@ function prCheck(it, set) {
   if (set.reps > bestReps) return { pr: 'reps', was: bestReps };
   return null;
 }
-function markPR(it, s) {
-  const r = prCheck(it, s);
+function markPR(it, s, w = W()) {
+  const r = prCheck(it, s, w);
   s.pr = r ? r.pr : null;
   s.prWas = r ? r.was : null;
   return r;
 }
 // Volume-record: meer totaal volume (kg × reps) voor deze oefening dan in welke eerdere workout ook.
 // Het record komt op het item waarmee je erover ging; geeft true als het net is gehaald.
-function volCheck(it) {
-  const w = W();
+function volCheck(it, w = W()) {
   const kin = w.items.filter((x) => sameKind(x, it));
   const best = bestSessionVol(it.exerciseId, w.gymId, w.id, stIt(it), eqIt(it));
   const today = kin.reduce((n, x) => n + itemVol(x, w.gymId, true), 0);
@@ -373,6 +371,12 @@ function volCheck(it) {
   it.volPr = true;
   it.volWas = best;
   return { vol: today, was: best };
+}
+
+// Alle sets van een workout in één keer afvinken, met records erbij (workout van het horloge, zie watch.js)
+export function checkAll(w) {
+  w.items.forEach((it) => it.sets.forEach((s) => { s.done = true; markPR(it, s, w); }));
+  w.items.forEach((it) => volCheck(it, w));
 }
 
 A.toggleDone = (el) => {
@@ -949,6 +953,35 @@ A.woCancel = async () => {
   if (ok) discardActive();
 };
 
+// Van een workout met afgevinkte sets naar een sessie in de historie
+export function buildSession(w, end) {
+  return {
+    id: w.id,
+    templateId: w.templateId,
+    name: w.name,
+    gymId: w.gymId,
+    start: w.start,
+    end,
+    items: w.items.map((it) => {
+      const eq = eqIt(it);
+      return {
+        exerciseId: it.exerciseId,
+        supersetId: it.supersetId || null,
+        note: exNote(it.exerciseId, w.gymId, eq),
+        ...(it.equip ? { equip: it.equip } : {}),
+        // Kabelstation: id voor "vorige keer", naam als momentopname (ook leesbaar voor vrienden)
+        ...(it.station && itemCable(it) ? { station: it.station, stationName: stationName(w.gymId, it.station) } : {}),
+        ...(it.volPr ? { volPr: true, volWas: it.volWas } : {}),
+        meta: snapshotMeta(it.exerciseId, w.gymId, eq, stIt(it)),
+        sets: it.sets.filter((s) => s.done).map((s) => ({
+          type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null,
+          ...(s.pr && s.prWas != null ? { prWas: s.prWas } : {}),
+        })),
+      };
+    }).filter((it) => it.sets.length),
+  };
+}
+
 A.woFinish = async () => {
   const w = W();
   const pending = [];
@@ -998,31 +1031,7 @@ A.woFinish = async () => {
   }
   // Volume-records nog één keer nalopen (sets kunnen intussen zijn verwijderd of afgevinkt)
   w.items.forEach((it) => volCheck(it));
-  const session = {
-    id: w.id,
-    templateId: w.templateId,
-    name: w.name,
-    gymId: w.gymId,
-    start: w.start,
-    end: Date.now(),
-    items: w.items.map((it) => {
-      const eq = eqIt(it);
-      return {
-        exerciseId: it.exerciseId,
-        supersetId: it.supersetId || null,
-        note: exNote(it.exerciseId, w.gymId, eq),
-        ...(it.equip ? { equip: it.equip } : {}),
-        // Kabelstation: id voor "vorige keer", naam als momentopname (ook leesbaar voor vrienden)
-        ...(it.station && itemCable(it) ? { station: it.station, stationName: stationName(w.gymId, it.station) } : {}),
-        ...(it.volPr ? { volPr: true, volWas: it.volWas } : {}),
-        meta: snapshotMeta(it.exerciseId, w.gymId, eq, stIt(it)),
-        sets: it.sets.filter((s) => s.done).map((s) => ({
-          type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null,
-          ...(s.pr && s.prWas != null ? { prWas: s.prWas } : {}),
-        })),
-      };
-    }).filter((it) => it.sets.length),
-  };
+  const session = buildSession(w, Date.now());
   if (!tpl && session.items.length) {
     const c = await choose({
       title: t('saveAsTplQ'),

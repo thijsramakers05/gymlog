@@ -1581,6 +1581,8 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .g-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
 .g-dot.bad { background: var(--danger); }
 .g-steps + .field, .g-steps + .g-made { margin-top: 10px; }
+.gw-p { margin: 0; line-height: 1.45; }
+.field .gw-code { height: 54px; font-size: 26px; font-weight: 700; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
 .g-steps[start] { margin-top: 12px; }
 .g-made { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; color: var(--ok-text); }
 .g-btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 8px; }

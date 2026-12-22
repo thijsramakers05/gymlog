@@ -3,9 +3,17 @@
 // Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
-export const VERSION = '1.28.0';
+export const VERSION = '1.29.0';
 
 export const CHANGES = [
+  {
+    v: '1.29.0',
+    date: '2026-12-22',
+    items: [
+      ['Binnenkort: Gymbie op je Garmin-horloge. We testen het nu in het klein. Bij jou verandert er nog niets.', 'Coming soon: Gymbie on your Garmin watch. We are testing it on a small scale now. Nothing changes for you yet.'],
+      ['Test je mee? Koppel je horloge bij Profiel › Instellingen › Garmin. Je workouts staan dan op je horloge en je sets komen vanzelf in je geschiedenis.', 'Are you a tester? Pair your watch under Profile › Settings › Garmin. Your workouts are then on your watch and your sets go into your history automatically.'],
+    ],
+  },
   {
     v: '1.28.0',
     date: '2026-12-22',

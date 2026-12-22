@@ -137,7 +137,11 @@ const isGym = (s) => !!s && !isCardio(s) && !s.imported;
 export const garminOnly = (s) => isGym(s) && s.src === 'garmin' && !(s.items && s.items.length);
 const near = (a, b, slack) => a.start <= (b.end || b.start) + slack && (a.end || a.start) >= b.start - slack;
 const SLACK = 30 * 60000;
-const hrOf = (g) => ({ hr: g.hr || null, hrMax: g.hrMax || null, kcal: g.kcal || null, garminId: g.garminId });
+const hrOf = (a, b) => ({ hr: a.hr || b.hr || null, hrMax: a.hrMax || b.hrMax || null, kcal: a.kcal || b.kcal || null });
+// Hartslag en kcal van een andere opname erbij; wat er al stond blijft staan
+export const withHr = (own, g) => ({ ...own, ...hrOf(own, g) });
+// Bij een Garmin-training gaan de waarden van Garmin voor, maar ontbreekt er een, dan blijft die van het horloge
+const withGarmin = (own, g) => ({ ...own, ...hrOf(g, own), garminId: g.garminId });
 
 function toGym(a) {
   const c = toSession(a, 'run'); // zelfde tijden en hartslag
@@ -161,7 +165,7 @@ export async function absorbGarmin(session) {
   const g = gs.find((x) => near(x, session, SLACK))
     || (() => { const d = gs.filter((x) => dayKey(x.start) === dayKey(session.start)); return d.length === 1 ? d[0] : null; })();
   if (!g) return session;
-  Object.assign(session, hrOf(g));
+  Object.assign(session, withGarmin(session, g));
   await deleteSession(g.id); // niet negeren: het Garmin-nummer zit nu op de echte workout
   return session;
 }
@@ -171,7 +175,7 @@ async function absorbAll() {
   for (const g of S.sessions.filter(garminOnly)) {
     const own = ownGymFor(g);
     if (!own || own.garminId) continue;
-    await putSession({ ...own, ...hrOf(g) });
+    await putSession(withGarmin(own, g));
     await deleteSession(g.id);
     merged.push(own);
   }
@@ -233,7 +237,7 @@ async function addActivities(list) {
   for (const g of strength) {
     const own = ownGymFor(g);
     if (own) {
-      await putSession({ ...own, ...hrOf(g) });
+      await putSession(withGarmin(own, g));
       merged.push(own);
       continue;
     }
