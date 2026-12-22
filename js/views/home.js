@@ -6,12 +6,13 @@ import { esc, icon, relDay, uid, clone } from '../util.js';
 import { curGym, exName, resolveEx, tplLastDone, gymName, sortedTpls, setTplOrder } from '../logic.js';
 import { pickGym } from './shared.js';
 import { startWorkout } from './workout.js';
-import { actionSheet, choose, confirmDialog, openSheet, closeSheet, toast } from '../ui.js';
+import { actionSheet, choose, openSheet, closeSheet, toast } from '../ui.js';
 import { markManual, offerSaveLoc } from '../gymloc.js';
 import { planStrip } from './plan.js';
 import './cardio.js';
 import { enduMode } from '../endu.js';
 import { modeTitle, enduView, enduMini } from './endu.js';
+import { askDeleteTpl, trashLink } from './trash.js';
 
 function tplCard(tpl, gid) {
   const names = tpl.items.map((it) => exName(resolveEx(tpl, it, gid)));
@@ -58,7 +59,8 @@ registerView('home', () => {
     <div class="section-head"><h2>${t('workouts')}</h2>
       <div class="sh-actions">${tpls.length > 1 ? `<button class="link sh-icon" data-a="tplOrder" aria-label="${t('tplOrder')}" title="${t('tplOrder')}">${icon('sort')}</button>` : ''}<button class="link" data-a="go" data-to="import">${icon('upload', 'sm')} ${t('import')}</button><button class="link" data-a="newTpl">${icon('plus', 'sm')} ${t('new')}</button></div></div>
     ${tpls.length ? tpls.map((x) => tplCard(x, gid)).join('') : emptyCard(other && gid)}
-    ${other && tpls.length ? `<p class="muted center small">${t('otherGymWorkouts2', { n: other })} ${gid ? `<button class="link small" data-a="takeOver">${t('takeOverHere')}</button>` : ''}</p>` : ''}`;
+    ${other && tpls.length ? `<p class="muted center small">${t('otherGymWorkouts2', { n: other })} ${gid ? `<button class="link small" data-a="takeOver">${t('takeOverHere')}</button>` : ''}</p>` : ''}
+    ${trashLink()}`;
 }, { tab: 'home' });
 
 A.homeGym = async () => {
@@ -227,8 +229,7 @@ A.tplMenu = async (el) => {
     persist('templates');
     render();
   } else if (v === 'del') {
-    const ok = await confirmDialog({ title: t('deleteWorkoutQ'), text: tpl.name, ok: t('delete'), danger: true });
-    if (ok) { S.templates = S.templates.filter((x) => x.id !== tpl.id); persist('templates'); render(); }
+    if (await askDeleteTpl(tpl)) render();
   }
 };
 

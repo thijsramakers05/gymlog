@@ -189,6 +189,12 @@ export async function ignoreGarmin(id) {
   await E.enduSet({ gIgnore: list });
 }
 
+// Teruggezet uit het mapje Verwijderde workouts: weer een gewone Garmin-training
+export async function unignoreGarmin(id) {
+  const old = (S.endu && S.endu.gIgnore) || [];
+  if (old.map(String).includes(String(id))) await E.enduSet({ gIgnore: old.filter((x) => String(x) !== String(id)) });
+}
+
 // Vanaf wanneer trainingen meetellen: de eerste keer vastgelegd (begin van het schema, hoogstens 28 dagen terug)
 function floorTs() {
   const s = gState();

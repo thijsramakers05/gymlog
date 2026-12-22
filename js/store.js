@@ -19,6 +19,7 @@ export const S = {
   endPlans: [],  // duurschema's (hardlopen, fietsen, zwemmen), zie endu.js
   endMarks: {},  // overgeslagen trainingen uit een duurschema: { '<schema>|<training>': { st, date } }
   endu: {},      // duursport-instellingen: { on, active, runPaceSec, bikeKmh, swimPaceSec, routes }
+  trash: [],     // verwijderde workouts en trainingen, 30 dagen bewaard (trash.js)
 };
 
 export const DEFAULT_SETTINGS = {
@@ -32,7 +33,7 @@ export const DEFAULT_SETTINGS = {
   seeded: false,
 };
 
-const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu'];
+const KV = ['gyms', 'exercises', 'templates', 'meta', 'bodyweight', 'settings', 'active', 'deletedLib', 'photoRevs', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu', 'trash'];
 const OBJ_KEYS = { meta: true, settings: true, photoRevs: true, foodDays: true, planDays: true, endMarks: true, endu: true };
 let db = null;
 

@@ -217,7 +217,8 @@ function hashOf(v) {
   return (h >>> 0).toString(36) + '.' + s.length.toString(36);
 }
 
-const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal', 'routine', 'planday', 'endplan', 'endmark', 'endset'];
+// 'trash' staat vóór template en session: eerst staat iets veilig in het mapje, dan pas verdwijnt het
+const KINDS = ['gym', 'exercise', 'prefs', 'meta', 'trash', 'template', 'bodyweight', 'photo', 'session', 'food', 'foodday', 'meal', 'routine', 'planday', 'endplan', 'endmark', 'endset'];
 const PREF_KEYS = ['lang', 'prevByGym', 'rest', 'step', 'wakeLock', 'gymId', 'food', 'theme'];
 
 function prefsData() {
@@ -233,6 +234,7 @@ function collect() {
     exercise: byId(S.exercises),
     prefs: new Map([['main', prefsData()]]),
     meta: new Map(Object.entries(S.meta)),
+    trash: byId(S.trash || []),
     template: byId(S.templates),
     bodyweight: byId(S.bodyweight),
     photo: new Map(Object.entries(S.photoRevs || {}).map(([k, rev]) => [k, { rev }])),
@@ -254,6 +256,7 @@ function getLocal(kind, id) {
     case 'gym': return find(S.gyms);
     case 'exercise': return find(S.exercises);
     case 'template': return find(S.templates);
+    case 'trash': return find(S.trash || []);
     case 'bodyweight': return find(S.bodyweight);
     case 'session': return find(S.sessions);
     case 'food': return find(S.foods);
@@ -292,6 +295,7 @@ async function setLocal(kind, id, data, touched) {
     case 'gym': upsert(S.gyms); touched.add('gyms'); break;
     case 'exercise': upsert(S.exercises); touched.add('exercises'); break;
     case 'template': upsert(S.templates); touched.add('templates'); break;
+    case 'trash': S.trash = [...(S.trash || [])]; upsert(S.trash); touched.add('trash'); break;
     case 'bodyweight': upsert(S.bodyweight); touched.add('bodyweight'); break;
     case 'meta': if (data === undefined) delete S.meta[id]; else S.meta[id] = data; touched.add('meta'); break;
     case 'food': upsert(S.foods); touched.add('foods'); break;
@@ -367,6 +371,21 @@ async function pull(preferRemote) {
   return applied;
 }
 
+// 1.30.0: een oudere versie sloeg de records van het mapje over. Na de update halen we ze één keer apart op.
+async function pullTrashOnce() {
+  if (st.trash) return 0;
+  const rows = (await api('/rest/v1/records?select=kind,id,data,deleted,server_ts&user_id=eq.' + auth.user.id + '&kind=eq.trash&order=server_ts.asc&limit=1000')) || [];
+  const touched = new Set();
+  let n = 0;
+  await quietly(async () => {
+    for (const r of rows) if (r.kind === 'trash' && await applyIncoming(r, false, touched)) n++;
+    if (touched.size) await persist(...touched);
+  });
+  st.trash = true;
+  await saveSt();
+  return n;
+}
+
 async function push() {
   const cur = collect();
   const rows = [];
@@ -414,6 +433,7 @@ function isPristine() {
     && !S.foods.length && !Object.keys(S.foodDays).length && !S.meals.length
     && !S.routines.length && !Object.keys(S.planDays).length
     && !(S.endPlans || []).length && !Object.keys(S.endMarks || {}).length
+    && !(S.trash || []).length
     && !photoKeys.size && !S.exercises.some((e) => e.custom);
 }
 
@@ -431,10 +451,11 @@ async function clearLocal() {
   S.endPlans = [];
   S.endMarks = {};
   S.endu = {};
+  S.trash = [];
   S.exercises = S.exercises.filter((e) => e.lib);
   await clearSessions();
   for (const k of [...photoKeys]) { await deletePhoto(k); forgetPhoto(k); }
-  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu');
+  await persist('gyms', 'templates', 'bodyweight', 'meta', 'deletedLib', 'exercises', 'foods', 'foodDays', 'meals', 'routines', 'planDays', 'endPlans', 'endMarks', 'endu', 'trash');
   invalidateEx();
 }
 
@@ -530,6 +551,7 @@ async function initialSync() {
   }
   st.cursor = rows.length ? rows[rows.length - 1].server_ts : null;
   st.initialized = true;
+  st.trash = true;
   await saveSt();
   refreshUi(true);
   return true;
@@ -558,7 +580,7 @@ export function syncNow() {
         await saveSt();
       }
       if (!st.initialized && !(await initialSync())) return;
-      const applied = await pull(false);
+      const applied = (await pull(false)) + (await pullTrashOnce());
       await push();
       st.lastSync = Date.now();
       await saveSt();

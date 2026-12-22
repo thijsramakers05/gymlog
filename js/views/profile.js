@@ -17,6 +17,7 @@ import { geoOk, locOf, autoOn, forgetGym } from '../gymloc.js';
 import { cardioSports, cardioWeeks, sportName } from '../plan.js';
 import { enduOn, enduSet, setEnduMode } from '../endu.js';
 import { garminSub } from './garmin.js';
+import { trashRow } from './trash.js';
 
 // Het versienummer staat in js/changelog.js (samen met de lijst "Wat is er nieuw")
 import { VERSION } from '../changelog.js';
@@ -251,6 +252,7 @@ registerView('profile', () => {
     <div class="list-card">
       <button class="list-row" data-a="go" data-to="settings">${icon('gear')}<span class="lr-main">${t('settings')}<small>${t('settingsSub')}</small></span>${icon('chevR', 'sm muted')}</button>
       <button class="list-row" data-a="go" data-to="whatsnew">${icon('star')}<span class="lr-main">${t('whatsNew')}<small>Gymbie ${VERSION}</small></span>${icon('chevR', 'sm muted')}</button>
+      ${trashRow()}
       ${showInstallRow() ? `<button class="list-row" data-a="installHelp">${icon('info')}<span class="lr-main">${t('installHelp')}</span>${icon('chevR', 'sm muted')}</button>` : ''}
       ${isAndroid ? `<button class="list-row" data-a="fbReport">${icon('chat')}<span class="lr-main">${t('fbReport')}<small>${t('fbReportSub')}</small></span>${icon('chevR', 'sm muted')}</button>` : ''}
     </div>

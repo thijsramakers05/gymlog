@@ -3,9 +3,18 @@
 // Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
-export const VERSION = '1.29.0';
+export const VERSION = '1.30.0';
 
 export const CHANGES = [
+  {
+    v: '1.30.0',
+    date: '2026-12-22',
+    items: [
+      ['Workout per ongeluk verwijderd? Je vindt hem nog 30 dagen terug bij Verwijderde workouts, onderaan Training en in Profiel.', 'Deleted a workout by accident? You can still find it for 30 days under Deleted workouts, at the bottom of Training and in Profile.'],
+      ['Dat geldt ook voor trainingen die je uit je historie verwijdert. Vlak na het verwijderen kun je het ook meteen ongedaan maken.', 'This also goes for sessions you delete from your history. Right after deleting you can undo it straight away.'],
+      ['Al eerder een workout verwijderd die je wel hebt gedaan? Gymbie bouwt hem met één tik opnieuw op uit je laatste training.', 'Deleted a workout earlier that you did actually do? Gymbie rebuilds it from your last session with one tap.'],
+    ],
+  },
   {
     v: '1.29.0',
     date: '2026-12-22',

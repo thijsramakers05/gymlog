@@ -5,8 +5,9 @@ import { t } from '../i18n.js';
 import { esc, icon, uid, debounce, fmtRest } from '../util.js';
 import { exById, exName, gymById, gymName, setLabel, SET_TYPES, restFor } from '../logic.js';
 import { navBar, notFound, pickGym, openPicker, pickRest } from './shared.js';
-import { actionSheet, confirmDialog, promptText, toast } from '../ui.js';
+import { actionSheet, promptText, toast } from '../ui.js';
 import { beginWorkout } from './home.js';
+import { askDeleteTpl } from './trash.js';
 import { exThumb } from '../visual.js';
 
 const tplOf = (el) => S.templates.find((x) => x.id === el.dataset.tpl || x.id === el.dataset.id);
@@ -82,11 +83,7 @@ A.tplAddEx = (el) => {
 
 A.tplDelete = async (el) => {
   const tpl = tplOf(el);
-  const ok = await confirmDialog({ title: t('deleteWorkoutQ'), text: tpl.name, ok: t('delete'), danger: true });
-  if (!ok) return;
-  S.templates = S.templates.filter((x) => x.id !== tpl.id);
-  save();
-  back();
+  if (await askDeleteTpl(tpl)) back();
 };
 
 A.tiSwap = (el) => {

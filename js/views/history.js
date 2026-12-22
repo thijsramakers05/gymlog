@@ -1,19 +1,20 @@
 // Historie: streak, kalender, lijst van workouts, workout-detail.
-import { S, persist, putSession, deleteSession } from '../store.js';
+import { S, persist, putSession } from '../store.js';
 import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, uid, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
+import { esc, icon, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
 import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation, itemVol } from '../logic.js';
 import { navBar, notFound, metaChips, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
 import { prShort, volParts } from './summary.js';
-import { actionSheet, confirmDialog, toast } from '../ui.js';
+import { actionSheet, toast } from '../ui.js';
 import { locale } from '../util.js';
 import { R } from '../friends.js';
 import { myId } from '../cloud.js';
 import { commentsSection, afterComments, commentCount, togetherLine, togetherOwn, tagFriends } from './social.js';
 import { isCardio, sportOf, sportName } from '../plan.js';
 import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
-import { ignoreGarmin } from '../garmin.js';
+import { tplFromSession } from '../trash.js';
+import { askDeleteSession } from './trash.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -200,11 +201,7 @@ A.sessMenu = async (el) => {
     if (c === 'edit') go('cardio/' + s.id);
     else if (c === 'together') tagFriends(s);
     else if (c === 'del') {
-      const ok = await confirmDialog({ title: t('deleteSessionQ'), text: s.garminId ? t('deleteGarminText') : t('deleteCardioText'), ok: t('delete'), danger: true });
-      if (!ok) return;
-      await deleteSession(s.id);
-      if (s.garminId) await ignoreGarmin(s.garminId); // niet opnieuw ophalen uit Garmin
-      back('history');
+      if (await askDeleteSession(s)) back('history');
     }
     return;
   }
@@ -222,16 +219,10 @@ A.sessMenu = async (el) => {
   else if (v === 'edit') { editing = s.id; render(); } else if (v === 'together') {
     tagFriends(s);
   } else if (v === 'tpl') {
-    const gk = s.gymId || '-';
-    const nt = { id: uid(), name: s.name, gymId: s.gymId || null, note: '', items: s.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, equips: { [gk]: it.equip || null }, supersetId: it.supersetId || null, sets: it.sets.map((x) => ({ type: x.type })) })) };
-    S.templates.push(nt);
+    S.templates.push(tplFromSession(s));
     persist('templates');
     toast(t('tplCreated'), 'check');
   } else if (v === 'del') {
-    const ok = await confirmDialog({ title: t('deleteSessionQ'), text: gOnly(s) ? t('deleteGarminText') : t('deleteSessionText'), ok: t('delete'), danger: true });
-    if (!ok) return;
-    await deleteSession(s.id);
-    if (s.garminId) await ignoreGarmin(s.garminId); // krachttraining uit Garmin: niet opnieuw ophalen
-    back('history');
+    if (await askDeleteSession(s)) back('history');
   }
 };

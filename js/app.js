@@ -2,6 +2,7 @@ import { S, openStore, persist } from './store.js';
 import { A, IN, CH, initRouter, setPreRoute, go, route } from './core.js';
 import { ensureLibrary, migrateStationMeta } from './logic.js';
 import { prunePlan } from './plan.js';
+import { initTrash } from './trash.js';
 import { uid } from './util.js';
 import { injectSprite } from './visual.js';
 import { initCloud, captureAuthLink } from './cloud.js';
@@ -23,6 +24,7 @@ import './views/exercises.js';
 import './views/food.js';
 import './views/profile.js';
 import './views/import.js';
+import './views/trash.js';
 import './views/colors.js';
 import { initGarmin } from './views/garmin.js';
 import { initWatch } from './views/watch.js';
@@ -91,6 +93,7 @@ async function init() {
   // 1.13.0: bestaande standen van kabeloefeningen naar het laatst gebruikte kabelstation
   try { await migrateStationMeta(); } catch (e) { console.error('migrateStationMeta', e); }
   try { prunePlan(); } catch (e) { console.error('prunePlan', e); } // oude aanpassingen per dag opruimen
+  try { initTrash(); } catch (e) { console.error('initTrash', e); } // verwijderde workouts na 30 dagen opruimen
   await initCloud();
   document.documentElement.lang = S.settings.lang;
   injectSprite();
