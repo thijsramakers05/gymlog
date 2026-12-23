@@ -2,11 +2,11 @@
 import { S, persist, putSession } from '../store.js';
 import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, startOfDay, weekStart, debounce } from '../util.js';
-import { exName, gymName, gymColor, sessionStats, realSessions, weekStreak, setLabel, itemStation, itemVol } from '../logic.js';
+import { esc, icon, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDate, fmtDateLong, fmtTime, startOfDay, weekStart, addDays, isoWeek, debounce } from '../util.js';
+import { exName, gymName, gymColor, sessionStats, realSessions, streakInfo, FREEZE_EVERY, FREEZE_MAX, setLabel, itemStation, itemVol } from '../logic.js';
 import { navBar, notFound, metaChips, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
 import { prShort, volParts } from './summary.js';
-import { actionSheet, toast } from '../ui.js';
+import { actionSheet, openSheet, toast } from '../ui.js';
 import { locale } from '../util.js';
 import { R } from '../friends.js';
 import { myId } from '../cloud.js';
@@ -22,13 +22,31 @@ let selDay = null;
 export function statTiles() {
   const list = realSessions();
   const thisWeek = list.filter((s) => s.start >= weekStart(Date.now())).length;
-  const streak = weekStreak();
+  const info = streakInfo();
   return `<div class="stat-row">
-    <div class="stat"><div class="stat-v">${icon('flame', 'flame')}${streak}</div><div class="stat-l">${t('weeksStreak')}</div></div>
+    <div class="stat"><div class="stat-v">${icon('flame', 'flame')}${info.streak}</div><div class="stat-l">${t('weeksStreak')}</div></div>
     <div class="stat"><div class="stat-v">${thisWeek}</div><div class="stat-l">${t('thisWeek')}</div></div>
     <div class="stat"><div class="stat-v">${list.length}</div><div class="stat-l">${t('totalWorkouts')}</div></div>
-  </div>`;
+  </div>
+  ${list.length ? freezeRow(info) : ''}`;
 }
+
+// Streak freezes (1.32.0): hoeveel je er hebt en wanneer de volgende komt. Tik voor uitleg.
+const nFreezes = (n) => (n === 0 ? t('frz0') : n === 1 ? t('frz1') : t('frzN', { n }));
+const nextFreeze = (i) => (i.freezes >= FREEZE_MAX ? t('frzFull') : i.toNext === 1 ? t('frzNext1') : t('frzNextN', { n: i.toNext }));
+function freezeRow(i) {
+  const flakes = Array.from({ length: FREEZE_MAX }, (_, n) => icon('snow', n < i.freezes ? 'sm on' : 'sm')).join('');
+  return `<button class="card frz-row" data-a="freezeInfo"><span class="frz-ics">${flakes}</span><span class="lr-main"><b>${esc(nFreezes(i.freezes))}</b><small>${esc(i.lastFrozen ? t('frzLast') : nextFreeze(i))}</small></span>${icon('chevR', 'sm muted')}</button>`;
+}
+A.freezeInfo = () => {
+  const i = streakInfo();
+  const used = i.frozen.slice(-4).reverse();
+  openSheet(`<div class="wn-head"><span class="wn-ic frz">${icon('snow')}</span><h3>${t('frzTitle')}</h3></div>
+    <p class="frz-now"><b>${esc(nFreezes(i.freezes))}</b><br><span class="muted">${esc(nextFreeze(i))}</span></p>
+    <ul class="wn-list frz-list"><li>${t('frzHow1')}</li><li>${t('frzHow2', { n: FREEZE_EVERY, max: FREEZE_MAX })}</li><li>${t('frzHow3')}</li><li>${t('frzHow4')}</li></ul>
+    ${used.length ? `<h2 class="list-h">${t('frzUsed')}</h2><div class="list-card frz-used">${used.map((w) => `<div class="list-row">${icon('snow', 'sm')}<span class="lr-main">${esc(t('weekN', { n: isoWeek(w) }))}</span><span class="lr-val">${esc(fmtDate(w))} – ${esc(fmtDate(addDays(w, 6)))}</span></div>`).join('')}</div>` : ''}
+    <button class="btn primary btn-block" data-a="closeSheet">${t('wnOk')}</button>`, { cls: 'wn' });
+};
 
 function calendar(list) {
   const m = new Date(calMonth);
@@ -40,12 +58,16 @@ function calendar(list) {
   list.forEach((s) => { const k = startOfDay(s.start); has.set(k, (has.get(k) || 0) + 1); });
   const today = startOfDay(Date.now());
   const wd = t('weekdaysShort').split(',');
+  const frozen = new Set(streakInfo().frozen);
   let cells = '';
   for (let i = 0; i < offset; i++) cells += '<span></span>';
   for (let d = 1; d <= days; d++) {
     const ts = new Date(y, mo, d).getTime();
     const n = has.get(ts) || 0;
-    cells += `<button class="cal-day ${n ? 'has' : ''} ${ts === today ? 'today' : ''} ${ts === selDay ? 'sel' : ''}" data-a="calDay" data-ts="${ts}" ${n ? '' : 'tabindex="-1"'}>${d}${n > 1 ? '<i></i>' : ''}</button>`;
+    const fz = !n && frozen.has(weekStart(ts));
+    // Sneeuwvlokje op de eerste dag van een bevroren week die in deze maand valt
+    const flake = fz && (d === 1 || (offset + d - 1) % 7 === 0) ? `<span class="cal-flake" role="img" aria-label="${esc(t('frzWeek'))}">${icon('snow', 'xs')}</span>` : '';
+    cells += `<button class="cal-day ${n ? 'has' : ''} ${fz ? 'frz' : ''} ${ts === today ? 'today' : ''} ${ts === selDay ? 'sel' : ''}" data-a="calDay" data-ts="${ts}" ${n ? '' : 'tabindex="-1"'}>${d}${n > 1 ? '<i></i>' : ''}${flake}</button>`;
   }
   const title = m.toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
   return `<div class="cal-head"><button class="icon-btn" data-a="calNav" data-d="-1" aria-label="‹">${icon('chevL')}</button><b>${esc(title)}</b><button class="icon-btn" data-a="calNav" data-d="1" aria-label="›">${icon('chevR')}</button></div>
@@ -62,7 +84,7 @@ function sessionCard(s) {
     <div class="sess-top"><div><div class="sess-name">${cardioTitle(s)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
       <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}</span></div>
     ${myId() ? togetherLine(myId(), s.id) : ''}
-    ${cardioStatsLine(s)}
+    ${cardioStatsLine(s, true)}
     ${s.note ? `<div class="sess-ex muted small">${esc(s.note)}</div>` : ''}
   </div>`;
   }
@@ -132,7 +154,7 @@ registerView('session', (id) => {
     return `${navBar({ title: s.name, right: `<button class="icon-btn" data-a="sessMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>` })}
     <div class="sd-head"><div class="muted cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div>
       <div class="muted cd-sd-sport"><span class="cd-badge s-${sportOf(s)}">${icon(sportOf(s), 'xs')}</span>${esc(sportName(sportOf(s)))}</div></div>
-    ${cardioDetail(s)}
+    ${cardioDetail(s, true)}
     ${kudosLine(s.id)}
     ${togetherOwn(s)}
     ${commentsSection(myId(), s.id)}`;

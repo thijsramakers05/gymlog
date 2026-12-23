@@ -1,6 +1,8 @@
 -- Gymbie 1.7.0: reacties onder workouts, samen trainen, pushmeldingen voor reacties/kudos
 -- en de Doomscroll-melding. Uitvoeren in Supabase → SQL Editor, na friends.sql, kudos.sql
 -- en push.sql. Opnieuw uitvoeren kan geen kwaad.
+-- LET OP: together_mine en together_suggest staan sinds 1.32.0 in hide.sql. Voer je dit bestand opnieuw uit,
+-- voer daarna dan ook hide.sql uit, anders lekt de eindtijd van een verborgen training.
 --
 -- Alles gaat via security-definer-functies; de tabellen zelf zijn voor gebruikers dicht.
 -- Wie een workout mag zien (de eigenaar zelf, of een vriend die workouts gedeeld krijgt),

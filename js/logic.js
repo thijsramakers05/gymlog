@@ -274,14 +274,42 @@ export const prCount = (s) => (s.items || []).reduce((n, it) => n + (it.volPr ? 
 
 export const realSessions = () => S.sessions.filter((s) => !s.imported);
 
-export function weekStreak() {
-  const weeks = new Set(realSessions().map((s) => weekStart(s.start)));
-  let w = weekStart(Date.now());
-  if (!weeks.has(w)) w = weekStart(addDays(w, -3));
-  let n = 0;
-  while (weeks.has(w)) { n++; w = weekStart(addDays(w, -3)); }
-  return n;
+// Streak met freezes (1.32.0). Alles volgt uit de historie, dus er wordt niets opgeslagen en elk toestel komt
+// op hetzelfde uit. Elke 3 weken waarin je traint geven een freeze, met hoogstens 2 op voorraad. Mis je een hele
+// week, dan gaat er een in: de streak blijft staan en die week telt niet mee.
+export const FREEZE_EVERY = 3;
+export const FREEZE_MAX = 2;
+// weeks: aantal workouts per week, oud → nieuw; de laatste is deze week (nog niet getraind = nog niets gemist)
+export function runStreak(weeks) {
+  let streak = 0; let have = 0; let prog = 0;
+  const frozen = [];
+  weeks.forEach((n, i) => {
+    if (n) {
+      streak++;
+      if (have < FREEZE_MAX && ++prog === FREEZE_EVERY) { prog = 0; have++; }
+    } else if (i === weeks.length - 1) return;
+    else if (have) { have--; frozen.push(i); } else { streak = 0; prog = 0; }
+  });
+  return { streak, freezes: have, toNext: have < FREEZE_MAX ? FREEZE_EVERY - prog : 0, frozen };
 }
+// frozen: begin van elke bevroren week (oud → nieuw). skip = een workout die even niet meetelt.
+export function streakInfo(skip) {
+  const count = new Map();
+  let first = Infinity;
+  for (const s of realSessions()) {
+    if (s.id === skip) continue;
+    const w = weekStart(s.start);
+    count.set(w, (count.get(w) || 0) + 1);
+    if (w < first) first = w;
+  }
+  const ws = [];
+  for (let w = weekStart(Date.now()); w >= first; w = weekStart(addDays(w, -3))) ws.unshift(w);
+  const r = runStreak(ws.map((w) => count.get(w) || 0));
+  const frozen = r.frozen.map((i) => ws[i]);
+  return { ...r, frozen, lastFrozen: r.streak > 0 && frozen.length > 0 && frozen[frozen.length - 1] === ws[ws.length - 2] };
+}
+// Leverde deze workout net een freeze op?
+export const earnedFreeze = (id) => streakInfo().freezes > streakInfo(id).freezes;
 
 export function weekSeries(nWeeks, metric) {
   const out = [];

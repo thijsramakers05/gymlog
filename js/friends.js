@@ -3,6 +3,7 @@ import { rest, rpc, myId, loggedIn, storageBlob, photoPathFor, onSynced } from '
 import { setBadge, render, route } from './core.js';
 import { t } from './i18n.js';
 import { S } from './store.js';
+import { runStreak } from './logic.js';
 
 export const SHARE_KEYS = ['sessions', 'templates', 'meta', 'photos', 'bodyweight'];
 export const DEFAULT_SHARE = { sessions: true, templates: true, meta: false, photos: false, bodyweight: false };
@@ -38,13 +39,52 @@ export const shareOf = (id) => ({ ...DEFAULT_SHARE, ...((F.profiles[id] && F.pro
 
 export function weekInfo(id) {
   const s = F.stats[id];
-  if (!s) return { total: 0, last: null, thisWeek: 0, streak: 0, weeks: [] };
+  if (!s) return { total: 0, last: null, thisWeek: 0, streak: 0, weeks: [], frozen: [] };
   const w = s.weeks || [];
-  let i = w.length - 1;
-  if (i >= 0 && !w[i]) i--;
-  let streak = 0;
-  while (i >= 0 && w[i] > 0) { streak++; i--; }
-  return { total: s.total || 0, last: s.last_start || null, thisWeek: w[w.length - 1] || 0, streak, weeks: w };
+  const { streak, frozen } = runStreak(w);
+  return { total: s.total || 0, last: s.last_start || null, thisWeek: w[w.length - 1] || 0, streak, weeks: w, frozen };
+}
+
+// ---------- Stats van duurtrainingen verbergen (1.32.0, supabase/hide.sql) ----------
+// De database laat een verborgen getal weg voor vrienden. pace = tempo én tijd: met de afstand erbij is het een
+// uit het ander te rekenen. Standaard: profiles.share.hide. Per training: s.hide, en dat gaat voor.
+export const HIDE_KEYS = ['pace', 'dist', 'hr', 'kcal'];
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const myProfile = () => (F.owner === myId() ? F.profile : undefined); // undefined = (nog) niet geladen
+const hideKey = () => 'gymbie-hide-' + myId();
+// Ook zonder internet moeten de slotjes kloppen: de laatst bekende standaard staat op dit toestel
+function keepHide() {
+  const h = F.profile && F.profile.share && F.profile.share.hide;
+  try { localStorage.setItem(hideKey(), JSON.stringify(isObj(h) ? h : {})); } catch (e) { /* privémodus */ }
+}
+let hideWant = null; // net gekozen, nog onderweg naar de server
+let hideSeq = 0;
+export function hideDefault() {
+  if (hideWant && hideWant.owner === myId()) return hideWant.hide;
+  const p = myProfile();
+  let h = p && p.share && p.share.hide;
+  if (!p) try { h = JSON.parse(localStorage.getItem(hideKey()) || '{}'); } catch (e) { h = {}; }
+  return isObj(h) ? h : {};
+}
+// Zonder account of gebruikersnaam ziet niemand je trainingen; dan ook geen slotjes
+export const canHide = () => loggedIn() && myProfile() !== null;
+export const isHidden = (hide, k) => (isObj(hide) && typeof hide[k] === 'boolean' ? hide[k] : hideDefault()[k] === true);
+// Slotje om. Gelijk aan de standaard = geen eigen keuze bewaren, zodat de training de standaard blijft volgen.
+export function flipHide(hide, k) {
+  const h = isObj(hide) ? { ...hide } : {};
+  const on = !isHidden(h, k);
+  if (on === (hideDefault()[k] === true)) delete h[k]; else h[k] = on;
+  return Object.keys(h).length ? h : null;
+}
+export async function setHideDefault(k, on) {
+  // Meteen tonen, bij een fout terug. Snel achter elkaar tikken: elk verzoek stuurt de hele laatste stand.
+  const seq = ++hideSeq;
+  hideWant = { owner: myId(), hide: { ...hideDefault(), [k]: !!on } };
+  try {
+    await updateProfile({ share: { ...DEFAULT_SHARE, ...(F.profile.share || {}), hide: hideWant.hide } });
+  } finally {
+    if (seq === hideSeq) hideWant = null;
+  }
 }
 
 async function loadBasics(id) {
@@ -68,6 +108,7 @@ export function loadAll(force) {
         rest('/rest/v1/friendships?select=*'),
       ]);
       F.profile = (prof && prof[0]) || null;
+      keepHide();
       F.friendships = fr || [];
       const ids = [...new Set(F.friendships.map(otherOf))];
       const profiles = {};
@@ -191,6 +232,7 @@ export async function updateProfile(patch) {
       headers: { Prefer: 'return=representation' },
     });
     F.profile = rows[0];
+    keepHide();
     F.profiles[myId()] = F.profile;
     return F.profile;
   } catch (e) {

@@ -9,11 +9,23 @@ import { confirmDialog, promptText, toast } from '../ui.js';
 
 A.shareToggle = async (el) => {
   const k = el.dataset.k;
-  const share = { ...fr.DEFAULT_SHARE, ...(fr.F.profile.share || {}) };
+  const share = { ...fr.DEFAULT_SHARE, ...(fr.F.profile.share || {}), hide: fr.hideDefault() };
   share[k] = !share[k];
   el.querySelector('.switch').classList.toggle('on', share[k]);
   try { await fr.updateProfile({ share }); } catch (e) { toast(cloud.errorText(e)); }
   render();
+};
+A.hideToggle = async (el) => {
+  const { k } = el.dataset;
+  const p = fr.setHideDefault(k, !fr.isHidden(null, k)); // zet de nieuwe stand meteen
+  render();
+  try { await p; } catch (e) { toast(cloud.errorText(e), 'warn'); }
+  render();
+};
+// Vanaf een training: meteen naar het stukje "Verbergen bij duurtrainingen"
+A.hideGo = () => {
+  go('account');
+  setTimeout(() => { const h = document.getElementById('hide-def'); if (h) h.scrollIntoView(); }, 350);
 };
 A.unChange = async () => {
   const v = await promptText({ title: t('changeUsername'), text: t('usernameHint'), value: fr.F.profile.username });
@@ -58,6 +70,13 @@ const SHARE_LABELS = {
   photos: ['sharePhotos', null],
   bodyweight: ['shareBodyweight', null],
 };
+// Standaard verbergen bij duurtrainingen (1.32.0)
+const HIDE_LABELS = {
+  pace: ['hidePace', 'hidePaceSub'],
+  dist: ['cdDist', 'hideDistSub'],
+  hr: ['hideHr', null],
+  kcal: ['cdKcal', null],
+};
 
 function friendsSettingsHTML() {
   const F = fr.F;
@@ -79,7 +98,13 @@ function friendsSettingsHTML() {
       const [lbl, sub] = SHARE_LABELS[k];
       return `<button class="list-row" data-a="shareToggle" data-k="${k}"><span class="lr-main">${t(lbl)}${sub ? `<small>${t(sub)}</small>` : ''}</span><span class="switch ${share[k] ? 'on' : ''}"></span></button>`;
     }).join('')}</div>
-    <p class="hint">${t('privacyHint')}</p>`;
+    <p class="hint">${t('privacyHint')}</p>
+    <h2 class="list-h" id="hide-def">${t('hideTitle')}</h2>
+    <div class="list-card">${fr.HIDE_KEYS.map((k) => {
+      const on = fr.isHidden(null, k);
+      return `<button class="list-row" data-a="hideToggle" data-k="${k}" aria-pressed="${on}">${icon(on ? 'lock' : 'unlock', on ? '' : 'muted')}<span class="lr-main">${t(HIDE_LABELS[k][0])}${HIDE_LABELS[k][1] ? `<small>${t(HIDE_LABELS[k][1])}</small>` : ''}</span><span class="switch ${on ? 'on' : ''}"></span></button>`;
+    }).join('')}</div>
+    <p class="hint">${t('hideAllHint')}</p>`;
 }
 
 function accountHTML() {

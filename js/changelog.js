@@ -4,9 +4,20 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.31.0';
+export const VERSION = '1.32.0';
 
 export const CHANGES = [
+  {
+    v: '1.32.0',
+    date: '2026-12-23',
+    go: { to: 'history', label: ['Bekijk je freezes', 'See your freezes'] },
+    items: [
+      ['Nieuw: streak freezes. Per 3 weken waarin je traint verdien je er een. Mis je een week, dan blijft je streak staan.', 'New: streak freezes. You earn one for every 3 weeks in which you train. Miss a week and your streak stays.'],
+      ['Je eerdere trainingen tellen mee, dus misschien heb je er al een. Je ziet het bij Historie, met een sneeuwvlokje bij bevroren weken.', 'Your earlier sessions count, so you may already have one. Look under History, with a snowflake next to frozen weeks.'],
+      ['Verberg getallen van je duurtrainingen voor je vrienden: open een training en tik op je tempo, tijd, afstand, hartslag of calorieën.', 'Hide numbers of your endurance sessions from your friends: open a session and tap your pace, time, distance, heart rate or calories.'],
+      ['Altijd verbergen kan ook, bij Profiel › Account. Dat geldt meteen voor je oude trainingen.', 'You can also always hide them, under Profile › Account. That applies to your old sessions right away.'],
+    ],
+  },
   {
     v: '1.31.0',
     date: '2026-12-23',

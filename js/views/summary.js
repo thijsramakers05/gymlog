@@ -5,7 +5,7 @@ import { A, registerView, go, back } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, fmtNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, fmtSet, fmtDate, weekStart } from '../util.js';
 import {
-  exById, exName, gymName, gymColor, sessionStats, realSessions, weekStreak, effKg, e1rm, isWork,
+  exById, exName, gymName, gymColor, sessionStats, realSessions, streakInfo, earnedFreeze, effKg, e1rm, isWork,
   itemVol, prevItemBefore, musclesOf, itemStation,
 } from '../logic.js';
 import { notFound, withEquip, muscleLabel } from './shared.js';
@@ -121,7 +121,7 @@ registerView('summary', (id) => {
   const prev = prevSession(s);
   const pst = prev ? sessionStats(prev) : null;
   const thisWeek = realSessions().filter((x) => x.start >= weekStart(Date.now())).length;
-  const streak = weekStreak();
+  const { streak } = streakInfo();
   const fresh = pending && pending.id === id;
   const cmp = pst && pst.vol
     ? `<div class="sum-cmp">${delta(st.vol, pst.vol)}<span class="muted small">${esc(t('sumVolVs', { d: fmtDate(prev.start) }))}</span></div>`
@@ -142,7 +142,7 @@ registerView('summary', (id) => {
     ${recordsCard(s)}
     ${exercisesCard(s)}
     ${musclesCard(s)}
-    ${fresh || s.start >= weekStart(Date.now()) ? `<div class="card sum-streak"><span class="sum-flame">${icon('flame', 'flame')}</span><div><b>${streak > 1 ? t('sumStreak', { n: streak }) : t('sumStreak1')}</b><div class="muted small">${t('sumThisWeek', { n: thisWeek })}</div></div></div>` : ''}
+    ${fresh || s.start >= weekStart(Date.now()) ? `<div class="card sum-streak"><span class="sum-flame">${icon('flame', 'flame')}</span><div><b>${streak > 1 ? t('sumStreak', { n: streak }) : t('sumStreak1')}</b><div class="muted small">${t('sumThisWeek', { n: thisWeek })}</div>${!s.imported && earnedFreeze(s.id) ? `<div class="sum-frz">${icon('snow', 'xs')} ${t('frzEarned')}</div>` : ''}</div></div>` : ''}
     <div class="sum-btns">
       <button class="btn primary btn-block" data-a="sumDone" data-id="${id}">${t('done')}</button>
       <button class="btn secondary btn-block" data-a="sumOpen" data-id="${id}">${t('sumOpenWorkout')}</button>

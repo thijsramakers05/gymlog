@@ -1,5 +1,7 @@
 -- Gymbie: vrienden en gebruikersnamen.
 -- Uitvoeren in Supabase → SQL Editor, na setup.sql. Opnieuw uitvoeren kan geen kwaad.
+-- LET OP: friend_data, friend_feed en friend_stats staan sinds 1.32.0 in hide.sql. Voer je dit bestand opnieuw uit,
+-- voer daarna dan ook hide.sql uit, anders zien vrienden weer de verborgen stats.
 -- Vrienden lezen elkaars gegevens alleen via de functies hieronder; de tabel records
 -- blijft voor iedereen strikt privé.
 

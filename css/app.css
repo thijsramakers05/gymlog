@@ -37,6 +37,8 @@
   --mu-on: #f26b0f;
   --mu-2nd: rgba(242, 107, 15, 0.38);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ice: #17709f;
+  --ice-soft: rgba(23, 112, 159, 0.12);
   --radius: 14px;
   --tab-h: 54px;
   --safe-t: env(safe-area-inset-top, 0px);
@@ -79,6 +81,8 @@
     --mu-on: #ff7a1a;
     --mu-2nd: rgba(255, 122, 26, 0.42);
     --shadow: none;
+    --ice: #7cc8f5;
+    --ice-soft: rgba(124, 200, 245, 0.16);
 }
 
 * { box-sizing: border-box; }
@@ -1601,3 +1605,35 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .g-btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 8px; }
 .card > .hint { margin: 10px 0 0; }
 .g-url { word-break: break-all; user-select: all; -webkit-user-select: all; }
+
+/* Slotjes bij duurtrainingen (1.32.0): dicht = alleen jij ziet dat getal */
+button.stat.lk { position: relative; text-align: left; }
+.stat.lk > .ic { position: absolute; right: 6px; bottom: 10px; width: 12px; height: 12px; color: var(--text-3); }
+.stat.lk .stat-l { padding-right: 8px; letter-spacing: -0.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-row.lk > .ic:last-child { color: var(--text-3); }
+.stat.lk.on > .ic, .list-row.lk.on > .ic:last-child { color: var(--accent-text); }
+.stat.lk.on .stat-v, .list-row.lk.on .lr-val { color: var(--text-2); }
+.ic.cd-lk { width: 12px; height: 12px; vertical-align: -1px; color: var(--accent-text); }
+#hide-def { scroll-margin-top: calc(var(--safe-t) + 64px); }
+.cd-lk-hint { margin-top: 2px; }
+.cd-lk-hint .link { display: inline; font-size: 13px; }
+.cd-form .cd-lk-hint { margin: 10px 2px 0; }
+.cd-form .field-l:has(.cd-lock) { display: flex; align-items: center; justify-content: space-between; height: 22px; }
+.cd-lock { width: 40px; height: 34px; margin: -6px -4px -6px 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: flex-end; padding-right: 6px; color: var(--text-3); flex: none; }
+.cd-lock .ic.xs { width: 16px; height: 16px; }
+.cd-lock.on { color: var(--accent-text); }
+
+/* Streak freezes (1.32.0) */
+.frz-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; }
+.frz-row b { font-size: 15px; }
+.frz-ics { display: inline-flex; gap: 2px; flex: none; }
+.frz-ics .ic { color: var(--surface-3); }
+.frz-ics .ic.on, .frz-used .list-row > .ic, .sum-frz { color: var(--ice); }
+.wn-ic.frz { background: var(--ice-soft); color: var(--ice); }
+.frz-now { margin: 0 0 10px; line-height: 1.45; }
+.frz-now b { font-size: 17px; }
+.frz-list { margin-bottom: 14px; }
+.sum-frz { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; margin-top: 3px; }
+.cal-day.frz { background: var(--ice-soft); color: var(--ice); }
+.cal-flake { position: absolute; left: -5px; top: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); color: var(--ice); display: grid; place-items: center; }
+.cal-flake .ic.xs { width: 14px; height: 14px; vertical-align: 0; }

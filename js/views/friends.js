@@ -329,7 +329,8 @@ registerView('friend', (id) => {
   const now = Date.now();
   const bars = w.weeks.slice(-12).map((v, i) => {
     const ws = weekStart(addDays(now, -7 * (11 - i)));
-    return { label: String(isoWeek(ws)), value: v, tip: `<b>${v} workouts</b><span>${esc(t('weekN', { n: isoWeek(ws) }))}</span>` };
+    const fz = w.frozen.includes(Math.max(0, w.weeks.length - 12) + i);
+    return { label: String(isoWeek(ws)), value: v, tip: `<b>${v} workouts</b><span>${esc(t('weekN', { n: isoWeek(ws) }))}${fz ? ' · ' + esc(t('frzWeek')) : ''}</span>` };
   });
   const tabs = [['workouts', t('tabWorkouts')], ['schemas', t('tabSchemas')], ['records', t('tabRecords')]];
   if (share.bodyweight) tabs.push(['weight', t('tabWeight')]);

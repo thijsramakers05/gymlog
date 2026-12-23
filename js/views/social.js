@@ -430,6 +430,9 @@ export async function acceptInvite(g) {
   }
 }
 
+// "18:00–18:45", of alleen "18:00" als een vriend de tijd van een duurtraining verbergt (eindtijd = begintijd)
+const fromTo = (a, b) => (b > a ? `${fmtTime(a)}–${fmtTime(b)}` : fmtTime(a));
+
 // Na het afronden van een workout: getagd door een vriend, of een vriend trainde tegelijk?
 export async function afterFinish(s, picked = []) {
   if (!cloud.loggedIn() || !s || !s.end) return;
@@ -465,7 +468,7 @@ export async function afterFinish(s, picked = []) {
       const name = fr.nameOf(x.user_id);
       const ok = await choose({
         title: t('togetherSuggestQ', { name }),
-        text: t('togetherSuggestText', { name, wname: x.name || 'Workout', time: `${fmtTime(x.s_start)}–${fmtTime(x.s_end)}` }),
+        text: t('togetherSuggestText', { name, wname: x.name || 'Workout', time: fromTo(x.s_start, x.s_end) }),
         options: [{ label: t('no'), value: false }, { label: t('togetherLink'), value: true, primary: true }],
       });
       if (ok) ids = [x.user_id];
@@ -543,12 +546,12 @@ registerView('duo', (o1, s1, o2, s2) => {
   const statRow = (label, a, b) => `<div class="duo-stat"><span>${a}</span><small>${label}</small><span>${b}</span></div>`;
   return `${navBar({ title: t('duoTitle') })}
     <div class="duo-head">
-      <div class="duo-who">${avatarFor(o1, null, 'lg')}<b>${esc(who(o1))}</b><small class="muted">${esc(A1.s.name || 'Workout')}<br>${fmtTime(A1.s.start)}–${fmtTime(A1.s.end || A1.s.start)}</small></div>
+      <div class="duo-who">${avatarFor(o1, null, 'lg')}<b>${esc(who(o1))}</b><small class="muted">${esc(A1.s.name || 'Workout')}<br>${fromTo(A1.s.start, A1.s.end)}</small></div>
       <div class="duo-vs">${icon('users')}</div>
-      <div class="duo-who">${avatarFor(o2, null, 'lg')}<b>${esc(who(o2))}</b><small class="muted">${esc(B1.s.name || 'Workout')}<br>${fmtTime(B1.s.start)}–${fmtTime(B1.s.end || B1.s.start)}</small></div>
+      <div class="duo-who">${avatarFor(o2, null, 'lg')}<b>${esc(who(o2))}</b><small class="muted">${esc(B1.s.name || 'Workout')}<br>${fromTo(B1.s.start, B1.s.end)}</small></div>
     </div>
     <div class="card duo-stats">
-      ${statRow(t('duration'), fmtDurShort(st[0].dur), fmtDurShort(st[1].dur))}
+      ${st[0].dur > 0 && st[1].dur > 0 ? statRow(t('duration'), fmtDurShort(st[0].dur), fmtDurShort(st[1].dur)) : ''}
       ${statRow('sets', st[0].sets, st[1].sets)}
       ${statRow('kg ' + t('volume'), fmtBig(st[0].vol), fmtBig(st[1].vol))}
       ${statRow("PR's", st[0].prs, st[1].prs)}
