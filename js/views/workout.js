@@ -17,6 +17,7 @@ import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
 import { pickFriends } from './social.js';
 import { absorbGarmin } from '../garmin.js';
+import { endLive, tidyIds } from '../live.js';
 
 const W = () => S.active;
 
@@ -62,7 +63,7 @@ export function makeItem(exId, gymId, tplSets, ti) {
   const ps = prev ? prev.item.sets : [];
   const base = tplSets && tplSets.length ? tplSets : ps.length ? ps.map((s) => ({ type: s.type })) : [{ type: 'n' }, { type: 'n' }];
   return {
-    id: uid(),
+    id: ti ? ti.id : uid(),
     exerciseId: exId,
     origExId: exId,
     tplItemId: ti ? ti.id : null,
@@ -86,9 +87,11 @@ function refill(it) {
   });
 }
 
-export function startWorkout(tpl) {
+// apart: niet samen met het horloge (daar loopt een andere training)
+export function startWorkout(tpl, { apart = false } = {}) {
   const gymId = S.settings.gymId;
-  const items = tpl ? tpl.items.map((ti) => makeItem(resolveEx(tpl, ti, gymId), gymId, ti.sets, ti)) : [];
+  const items = tpl ? tidyIds(tpl.items.map((ti) => makeItem(resolveEx(tpl, ti, gymId), gymId, ti.sets, ti))) : [];
+  if (S.active) endLive(S.active, { gone: true });
   S.active = {
     id: uid(),
     templateId: tpl ? tpl.id : null,
@@ -98,6 +101,7 @@ export function startWorkout(tpl) {
     items,
     prevAll: {},
     rest: null,
+    ...(apart ? { lv: { off: 1 } } : {}),
   };
   persist('active');
   syncTimers(true);
@@ -199,6 +203,10 @@ function togetherChip(w) {
   return `<button class="gym-chip small tog-chip ${ids.length ? 'on' : ''}" data-a="woTogether" aria-label="${t('togetherPick')}">${icon(ids.length ? 'users' : 'userPlus')}<span>${esc(label)}</span></button>`;
 }
 
+// Staat je horloge erbij? (views/live.js vult dit in)
+let liveChip = () => '';
+export function setLiveChip(fn) { liveChip = fn; }
+
 A.woTogether = async () => {
   const w = W();
   if (!w) return;
@@ -220,7 +228,7 @@ registerView('workout', () => {
       <button class="wo-title" data-a="woRename"><span class="wo-name">${esc(w.name)}</span><span class="wo-time" data-tick="el">${fmtDur(Date.now() - w.start)}</span></button>
       <button class="btn small primary" data-a="woFinish">${t('finish')}</button>
     </header>
-    <div class="wo-meta"><button class="gym-chip small" data-a="woGym">${icon('pin')}<span>${esc(gymName(w.gymId) || t('noGym'))}</span>${icon('chevD', 'sm')}</button>${togetherChip(w)}<span class="muted small" data-progress>${progressText()}</span></div>
+    <div class="wo-meta"><button class="gym-chip small" data-a="woGym">${icon('pin')}<span>${esc(gymName(w.gymId) || t('noGym'))}</span>${icon('chevD', 'sm')}</button>${togetherChip(w)}${liveChip()}<span class="muted small" data-progress>${progressText()}</span></div>
     ${w.items.map((it) => cardHTML(it, ss)).join('') || `<div class="empty card"><p class="muted">${t('emptyWorkoutText')}</p></div>`}
     <button class="btn btn-block secondary" data-a="woAddEx">${icon('plus')} ${t('addExercise')}</button>
     <button class="btn btn-block danger-ghost" data-a="woCancel">${t('cancelWorkout')}</button>
@@ -243,6 +251,33 @@ function refreshRest() {
   document.body.classList.toggle('resting', !!(S.active && S.active.rest));
   if (!(S.active && S.active.rest)) document.querySelectorAll('[data-tick="restlabel"]').forEach((e) => { e.textContent = ''; });
 }
+
+// ---------- Wijziging van het horloge laten zien ----------
+// Ben je net een getal aan het typen, dan wacht die oefening tot je klaar bent
+let later = null;
+const typingIn = () => { const f = document.activeElement; return f && f.matches && f.matches('.set-row .in') ? f.dataset.item : null; };
+export function showRemote({ items = [], order = false, rest = false, head = false }) {
+  if (route.name !== 'workout' || !W()) return;
+  const busy = typingIn();
+  if (order || head) {
+    const card = busy && document.getElementById('card-' + busy);
+    const it = busy && W().items.find((x) => x.id === busy);
+    // Zelfde sets in die oefening: dan kan het even wachten, anders klopt je invoerveld niet meer
+    if (card && it && card.querySelectorAll('.set-row[data-row]').length === it.sets.length && !items.includes(busy)) later = { all: true };
+    else { later = null; render(); return; }
+  } else {
+    items.forEach((id) => { if (id === busy) later = later || { ids: [id] }; else refreshCard(id); });
+  }
+  if (rest) refreshRest();
+}
+function showLater() {
+  if (!later || typingIn()) return;
+  const x = later;
+  later = null;
+  if (route.name !== 'workout' || !W()) return;
+  if (x.all) render(); else x.ids.forEach(refreshCard);
+}
+document.addEventListener('focusout', () => { if (later) setTimeout(showLater, 80); });
 
 const itemOf = (el) => W().items.find((x) => x.id === el.dataset.item);
 const setOf = (el) => {
@@ -356,6 +391,14 @@ function markPR(it, s, w = W()) {
   s.prWas = r ? r.was : null;
   return r;
 }
+// Set die op het horloge is afgevinkt: records nalopen. Geeft de tekst voor de melding, of ''.
+export function remoteDone(it, s, w = W()) {
+  const pr = markPR(it, s, w);
+  const vol = volCheck(it, w);
+  const name = exName(it.exerciseId);
+  if (pr) return prText(name, s, effKg(s, it.exerciseId, w.gymId, eqIt(it), stIt(it)));
+  return vol ? volText(name, vol.vol, vol.was) : '';
+}
 // Volume-record: meer totaal volume (kg × reps) voor deze oefening dan in welke eerdere workout ook.
 // Het record komt op het item waarmee je erover ging; geeft true als het net is gehaald.
 function volCheck(it, w = W()) {
@@ -459,7 +502,12 @@ A.setMenu = async (el) => {
     const n = await promptText({ title: t('setNote'), value: s.note || '', placeholder: t('setNotePh') });
     if (n === null) return;
     s.note = n;
-  } else if (v === 'del') { it.sets.splice(i, 1); volCheck(it); }
+  } else if (v === 'del') {
+    const j = it.sets.indexOf(s); // intussen kan er op het horloge iets zijn veranderd
+    if (j < 0 || !W()) return;
+    it.sets.splice(j, 1);
+    volCheck(it);
+  }
   saveActiveSoon();
   refreshCard(it.id);
 };
@@ -665,7 +713,7 @@ A.exInfo = (el) => go('ex/' + el.dataset.id);
 A.exMenu = async (el) => {
   const w = W();
   const it = itemOf(el);
-  const idx = w.items.indexOf(it);
+  let idx = w.items.indexOf(it);
   const opts = [
     { label: t('swapExercise'), value: 'swap', icon: 'swap' },
     { label: t('equipN', { eq: equipLabel(eqIt(it)) }), value: 'equip', icon: 'dumbbell' },
@@ -679,7 +727,8 @@ A.exMenu = async (el) => {
     { label: t('removeExercise'), value: 'del', icon: 'trash', danger: true },
   ].filter(Boolean);
   const v = await actionSheet({ title: exName(it.exerciseId), options: opts });
-  if (!v) return;
+  if (!v || W() !== w || !w.items.includes(it)) return;
+  idx = w.items.indexOf(it); // intussen kan er op het horloge iets zijn veranderd
   if (v === 'swap') return swapExercise(it);
   if (v === 'equip') return chooseEquip(it);
   if (v === 'meta') return openMetaEditor(it.exerciseId, w.gymId, () => refreshCard(it.id), eqIt(it), stIt(it));
@@ -692,6 +741,7 @@ A.exMenu = async (el) => {
     if (ex) { ex.rest = sec; persist('exercises'); }
   } else if (v === 'sson') {
     const next = w.items[idx + 1];
+    if (!next) return;
     const sid = next.supersetId || uid();
     it.supersetId = sid;
     next.supersetId = sid;
@@ -702,13 +752,14 @@ A.exMenu = async (el) => {
     if (restSs.length === 1) restSs[0].supersetId = null;
   } else if (v === 'up' || v === 'down') {
     const j = v === 'up' ? idx - 1 : idx + 1;
+    if (!w.items[j]) return;
     [w.items[idx], w.items[j]] = [w.items[j], w.items[idx]];
   } else if (v === 'del') {
     if (it.sets.some((s) => s.done)) {
       const ok = await confirmDialog({ title: t('removeExerciseQ'), text: t('removeExerciseText'), ok: t('delete'), danger: true });
-      if (!ok) return;
+      if (!ok || W() !== w || !w.items.includes(it)) return;
     }
-    w.items.splice(idx, 1);
+    w.items.splice(w.items.indexOf(it), 1);
   }
   saveActiveSoon();
   render();
@@ -723,6 +774,8 @@ function swapExercise(it) {
         const ok = await confirmDialog({ title: t('swapDoneTitle'), text: t('swapDoneText'), ok: t('swap') });
         if (!ok) return;
       }
+      if (W() !== w || !w.items.includes(it)) return;
+      it.id = uid(); // voor het horloge een andere oefening op dezelfde plek
       it.equip = lastEquip(id, w.gymId);
       it.station = startStation(id, w.gymId, it.equip);
       const prev = lastFor(id, w.gymId, true, w.id, it.station, eqOf(id, it));
@@ -856,6 +909,7 @@ export function tick() {
   const w = S.active;
   if (!w) return;
   const now = Date.now();
+  showLater();
   document.querySelectorAll('[data-tick="el"]').forEach((e) => { e.textContent = fmtDur(now - w.start); });
   const r = w.rest;
   if (!r) return;
@@ -939,7 +993,8 @@ function applyTemplate(tpl, w) {
   persist('templates');
 }
 
-function discardActive() {
+export function discardActive() {
+  endLive(S.active, { gone: true });
   S.active = null;
   persist('active');
   syncTimers(true);
@@ -949,8 +1004,9 @@ function discardActive() {
 }
 
 A.woCancel = async () => {
+  const w = W();
   const ok = await confirmDialog({ title: t('cancelWorkoutQ'), text: t('cancelWorkoutText'), ok: t('discardWorkout'), danger: true });
-  if (ok) discardActive();
+  if (ok && w && W() === w) discardActive();
 };
 
 // Van een workout met afgevinkte sets naar een sessie in de historie
@@ -997,15 +1053,15 @@ A.woFinish = async () => {
         { label: t('keepTraining'), value: null },
       ],
     });
-    if (!c) return;
+    if (!c || W() !== w) return;
     if (c === 'all') pending.forEach(({ it, s }) => { s.done = true; s.doneAt = Date.now(); markPR(it, s); });
   } else if (!doneCount) {
     const ok = await confirmDialog({ title: t('noSetsTitle'), text: t('noSetsText'), ok: t('discardWorkout'), danger: true });
-    if (ok) discardActive();
+    if (ok && W() === w) discardActive();
     return;
   } else {
     const ok = await confirmDialog({ title: t('finishTitle'), text: t('finishText'), ok: t('finish') });
-    if (!ok) return;
+    if (!ok || W() !== w) return;
   }
   const tpl = S.templates.find((x) => x.id === w.templateId);
   if (tpl) {
@@ -1016,18 +1072,10 @@ A.woFinish = async () => {
         text: changes.join('\n'),
         options: [{ label: t('keepTpl'), value: 'no' }, { label: t('updateTpl'), value: 'yes', primary: true }],
       });
+      if (W() !== w) return; // intussen op het horloge afgerond
       if (c === 'yes') applyTemplate(tpl, w);
     }
-    // Het schema onthoudt per gym met welk materiaal je elke oefening deed
-    let changed = false;
-    for (const it of w.items) {
-      const ti = it.tplItemId && it.exerciseId === it.origExId && tpl.items.find((x) => x.id === it.tplItemId);
-      if (!ti || !it.sets.some((s) => s.done)) continue;
-      const k = gymKey(w.gymId);
-      const val = it.equip || null;
-      if (!ti.equips || ti.equips[k] !== val) { ti.equips = { ...(ti.equips || {}), [k]: val }; changed = true; }
-    }
-    if (changed) persist('templates');
+    rememberEquips(tpl, w);
   }
   // Volume-records nog één keer nalopen (sets kunnen intussen zijn verwijderd of afgevinkt)
   w.items.forEach((it) => volCheck(it));
@@ -1038,6 +1086,7 @@ A.woFinish = async () => {
       text: t('saveAsTplText'),
       options: [{ label: t('no'), value: false }, { label: t('saveAsTpl'), value: true, primary: true }],
     });
+    if (W() !== w) return;
     if (c) {
       const k = gymKey(w.gymId);
       const nt = { id: uid(), name: w.name, gymId: w.gymId || null, note: '', items: session.items.map((it) => ({ id: uid(), exerciseId: it.exerciseId, alts: {}, equips: { [k]: it.equip || null }, supersetId: it.supersetId, sets: it.sets.map((s) => ({ type: s.type })) })) };
@@ -1046,6 +1095,29 @@ A.woFinish = async () => {
       persist('templates');
     }
   }
+  endLive(w, { end: session.end });
+  if (afterFinish) await afterFinish(w);
+  await saveFinished(w, session);
+};
+
+// Haakje voor samen trainen: workout onthouden voor het geval het horloge nog sets nastuurt
+let afterFinish = null;
+export function setAfterFinish(fn) { afterFinish = fn; }
+
+// Het schema onthoudt per gym met welk materiaal je elke oefening deed
+function rememberEquips(tpl, w) {
+  let changed = false;
+  for (const it of w.items) {
+    const ti = it.tplItemId && it.exerciseId === it.origExId && tpl.items.find((x) => x.id === it.tplItemId);
+    if (!ti || !it.sets.some((s) => s.done)) continue;
+    const k = gymKey(w.gymId);
+    const val = it.equip || null;
+    if (!ti.equips || ti.equips[k] !== val) { ti.equips = { ...(ti.equips || {}), [k]: val }; changed = true; }
+  }
+  if (changed) persist('templates');
+}
+
+async function saveFinished(w, session) {
   // Al een krachttraining uit Garmin binnen voor deze workout? Die gaat erin op (hartslag en kcal erbij).
   await absorbGarmin(session).catch(() => {});
   await putSession(session);
@@ -1058,4 +1130,26 @@ A.woFinish = async () => {
   document.body.classList.remove('resting');
   // Overzicht van de workout; daarna (bij "Klaar") de vraag of je samen trainde
   showSummary(session, together);
-};
+}
+
+// Op het horloge afgerond: hier meteen bewaren. Pas daarna de vraag of je schema mee moet veranderen.
+export async function finishRemote(w, { end, ...extra }) {
+  const tpl = S.templates.find((x) => x.id === w.templateId);
+  if (tpl) rememberEquips(tpl, w);
+  w.items.forEach((it) => volCheck(it, w));
+  const session = { ...buildSession(w, end && end > w.start ? end : Date.now()), ...extra };
+  if (!session.items.length) { discardActive(); return null; }
+  const changes = tpl ? diffTemplate(tpl, w) : [];
+  await saveFinished(w, session);
+  if (changes.length) {
+    setTimeout(async () => {
+      const c = await choose({
+        title: t('updateTplTitle', { name: tpl.name }),
+        text: changes.join('\n'),
+        options: [{ label: t('keepTpl'), value: 'no' }, { label: t('updateTpl'), value: 'yes', primary: true }],
+      });
+      if (c === 'yes' && S.templates.includes(tpl)) applyTemplate(tpl, w);
+    }, 900);
+  }
+  return session;
+}

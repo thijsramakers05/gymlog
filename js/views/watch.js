@@ -9,6 +9,7 @@ import { prCount } from '../logic.js';
 import * as cloud from '../cloud.js';
 import * as W from '../watch.js';
 import { errText } from '../garmin.js';
+import { liveLag } from '../live.js';
 
 let code = '';       // wat er in het codeveld staat (blijft staan als het scherm ververst)
 let busy = false;
@@ -36,24 +37,27 @@ async function ask({ name, phone, watch }) {
   return pick;
 }
 
-export async function runWatch({ manual = false } = {}) {
-  if (S.active && !manual) return; // niet tijdens een workout op de telefoon
+export async function runWatch({ manual = false, now = false } = {}) {
+  if (S.active && !manual) return []; // niet tijdens een workout op de telefoon
   if (manual) askAfter = 0;
   try {
-    const got = await W.syncWatch(ask, { manual });
+    const got = await W.syncWatch(ask, { manual, now });
     if (got.length) {
       if (route.name !== 'workout') render();
       const x = got[got.length - 1];
       const pr = prCount(x.session);
       const msg = got.length > 1 ? t('gwGotN', { n: got.length })
-        : x.merged ? t('gwMerged', { name: x.session.name })
-          : t('gwGot', { name: x.session.name, n: sets(x.sets) }) + (pr ? ' · ' + t(pr === 1 ? 'gwPr1' : 'gwPrN', { n: pr }) : '');
+        : x.late ? (x.sets ? t('lvLateSets', { n: sets(x.sets) }) : t('lvLateHr'))
+          : x.merged ? t('gwMerged', { name: x.session.name })
+            : t('gwGot', { name: x.session.name, n: sets(x.sets) }) + (pr ? ' · ' + t(pr === 1 ? 'gwPr1' : 'gwPrN', { n: pr }) : '');
       toast(msg, 'check', { label: t('gwShow'), fn: () => go('session/' + x.session.id) });
     } else if (manual) toast(t('gwUpToDate'), 'check');
+    return got;
   } catch (e) {
     if (manual) toast(errText(e), 'warn');
     else console.warn('horloge', e);
   }
+  return [];
 }
 
 // Na elke synchronisatie (openen, terugkomen in de app en na een wijziging): dan zijn de gegevens actueel
@@ -93,6 +97,7 @@ export function watchSection() {
       <button class="btn secondary btn-block" data-a="wSyncNow" ${busy ? 'disabled' : ''}>${icon('refresh', 'sm')}<span>${t(busy ? 'gFetching' : 'gwSyncNow')}</span></button>
     </div>
     <p class="hint">${t('gwHint')}</p>
+    <p class="hint">${t('lvHint')}${liveLag() ? ' ' + t('lvLag', { s: (liveLag() / 1000).toFixed(1).replace('.', S.settings.lang === 'en' ? '.' : ',') }) : ''}</p>
     <div class="list-card"><button class="list-row danger" data-a="wUnpair">${icon('trash')}<span class="lr-main">${t('gwUnpair')}</span></button></div>`;
 }
 

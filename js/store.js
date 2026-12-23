@@ -108,8 +108,13 @@ export async function openStore() {
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* niet ondersteund */ }
 }
 
+// Haakje voor samen trainen (live.js): net voordat de lopende workout wordt bewaard
+let activeHook = null;
+export function onActive(fn) { activeHook = fn; }
+
 export function persist(...keys) {
   if (!db) return Promise.resolve();
+  if (activeHook && S.active && keys.includes('active')) activeHook();
   const tx = db.transaction('kv', 'readwrite');
   const st = tx.objectStore('kv');
   keys.forEach((k) => st.put(S[k] === undefined ? null : S[k], k));

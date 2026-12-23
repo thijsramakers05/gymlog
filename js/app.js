@@ -28,6 +28,7 @@ import './views/trash.js';
 import './views/colors.js';
 import { initGarmin } from './views/garmin.js';
 import { initWatch } from './views/watch.js';
+import { initLive } from './views/live.js';
 import { applyTheme } from './theme.js';
 
 function bindEvents() {
@@ -119,6 +120,7 @@ async function init() {
   ensurePush();
   initGarmin(); // nieuwe trainingen uit Garmin ophalen (alleen als er op dit toestel een sleutel staat)
   initWatch(); // workouts klaarzetten voor en ophalen van het horloge (alleen als er een horloge is gekoppeld)
+  initLive(); // samen trainen op telefoon en horloge
 }
 
 init().catch((e) => {

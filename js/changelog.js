@@ -2,10 +2,22 @@
 // Elk punt is [Nederlands, Engels]. Na een update ziet iedereen dit één keer (zie whatsnew.js).
 // Sinds 1.26.0 leest de pushserver (gymbie-push) dit bestand: het EERSTE punt van het bovenste blok wordt
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
-// blok, punten als ['…', '…']. Een blok met only: '…' (bijv. alleen Android) geeft geen pushmelding.
-export const VERSION = '1.30.0';
+// blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
+// geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
+export const VERSION = '1.31.0';
 
 export const CHANGES = [
+  {
+    v: '1.31.0',
+    date: '2026-12-23',
+    only: 'watch',
+    items: [
+      ['Train samen op je horloge en telefoon: start dezelfde workout op allebei en alles wat je logt loopt gelijk.', 'Train on your watch and phone together: start the same workout on both and everything you log stays in sync.'],
+      ['Loopt er al een training op het andere toestel? Dan zie je dat en doe je met één tik mee.', 'Is a workout already running on the other device? You will see it and join with one tap.'],
+      ['Op je horloge wissel je nu ook van oefening, voeg je sets en oefeningen toe of haal je ze weg.', 'On your watch you can now also swap exercises, and add or remove sets and exercises.'],
+      ['Geen internet? Log gewoon door, later komt alles vanzelf weer bij elkaar.', 'No internet? Just keep logging, everything comes together again later.'],
+    ],
+  },
   {
     v: '1.30.0',
     date: '2026-12-22',

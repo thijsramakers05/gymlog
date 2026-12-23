@@ -796,6 +796,13 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .tog-chip.on { background: var(--accent-soft); color: var(--accent-text); }
 .wo-meta { flex-wrap: wrap; }
 .wo-meta .tog-chip { max-width: 45%; }
+/* Samen trainen met het horloge (views/live.js) */
+.wo-meta [data-live] { display: contents; }
+.lv-chip { background: var(--surface-3); color: var(--text-2); }
+.lv-chip.on { background: var(--accent-soft); color: var(--accent-text); }
+.lv-bar { text-align: left; }
+.lv-bar .ic { flex: none; }
+.lv-bar b { flex: none; }
 .list-row:disabled { opacity: 1; }
 .pick-list { background: var(--surface-2); border-radius: 14px; overflow: hidden; max-height: 50vh; overflow-y: auto; }
 .pick-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px; text-align: left; border-bottom: 0.5px solid var(--line); }

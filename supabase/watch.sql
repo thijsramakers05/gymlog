@@ -1,6 +1,7 @@
 -- Gymbie: Gymbie op het Garmin-horloge (1.29.0)
 -- Uitvoeren in Supabase → SQL Editor. Opnieuw uitvoeren kan geen kwaad.
 -- Onderaan staat een zelftest die zichzelf terugdraait. Gaat daar iets mis, dan wordt niets van dit bestand bewaard.
+-- LET OP: voer daarna altijd watch-live.sql opnieuw uit. Dat bestand vervangt watch_sync (samen trainen, 1.31.0).
 --
 -- Werking:
 --  1. Koppelen: het horloge vraagt een code van 6 cijfers (10 minuten geldig) en krijgt meteen een eigen sleutel.
