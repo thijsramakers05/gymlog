@@ -491,7 +491,7 @@ registerView('fsession', (fid, sid) => {
     <div class="feed-top fs-who">${avatar(fid)}<div class="feed-who"><b>${esc(fr.nameOf(fid))}</b><span class="muted small cap-first">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</span></div></div>
     <div class="card kudos-card">${kudosBar(fid, sid, true)}</div>
     ${togetherFriend(fid, sid)}
-    ${cardioDetail(s)}
+    ${cardioDetail(s, false, share.route === 'full')}
     ${commentsSection(fid, sid)}`;
   }
   return `${navBar({ title: s.name || 'Workout' })}

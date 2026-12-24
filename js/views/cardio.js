@@ -9,6 +9,7 @@ import { navBar, notFound } from './shared.js';
 import { actionSheet, choose, toast } from '../ui.js';
 import { epOf, planById, findSess, epKey, enSport, minsTxt, openMatch, parsePace, fmtPace, feedback } from '../endu.js';
 import { fbHTML } from './endu.js';
+import { routeCard } from './routes.js';
 import { canHide, isHidden, flipHide, HIDE_KEYS } from '../friends.js';
 import { earnedFreeze } from '../logic.js';
 
@@ -47,7 +48,8 @@ export const cardioTitle = (s) => `<span class="cd-badge s-${sportOf(s)}">${icon
 
 // Vier tegels + details voor de detailpagina. own = eigen training: tik op een getal om het voor vrienden te
 // verbergen. Bij een vriend blijft een vakje zonder getal weg: verborgen en niet ingevuld zien er zo gelijk uit.
-export function cardioDetail(s, own) {
+// whole = de vriend deelt zijn hele route, met begin- en eindpunt (1.33.0).
+export function cardioDetail(s, own, whole) {
   const sp = sportOf(s);
   const dur = cardioDur(s);
   const pace = paceParts(sp, s.dist, dur);
@@ -79,6 +81,7 @@ export function cardioDetail(s, own) {
   return `${fb ? `<div class="cd-fb">${fb}</div>` : ''}${tiles.length ? `<div class="stat-row four" style="grid-template-columns:repeat(${tiles.length},1fr)">
       ${tiles.map(([k, v, l]) => box('stat', v ? k : '', `<div class="stat-v">${esc(v || '—')}</div><div class="stat-l">${esc(l)}</div>`)).join('')}
     </div>` : ''}
+    ${routeCard(s, own, whole)}
     ${rows.length ? `<div class="list-card cd-rows">${rows.map(([ic, l, v, k]) => box('list-row', k, `${ic}<span class="lr-main">${esc(l)}</span><span class="lr-val">${esc(v)}</span>`)).join('')}</div>` : ''}
     ${locks ? `<p class="hint cd-lk-hint">${t(HIDE_KEYS.some((k) => isHidden(s.hide, k)) ? 'hideHintOn' : 'hideHint')} <button class="link small" data-a="hideGo">${t('hideHintGo')}</button></p>` : ''}
     ${s.note ? `<div class="card cd-note">${icon('note', 'xs')} ${esc(s.note)}</div>` : ''}`;

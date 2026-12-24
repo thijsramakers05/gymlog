@@ -20,6 +20,7 @@ $$;
 
 -- 2. De training zoals een vriend hem mag zien. Is er iets verborgen, dan gaan alleen bekende velden mee
 --    (zo lekt een nieuw veld nooit vanzelf mee). Tijd verborgen: de eindtijd is dan gelijk aan de begintijd.
+--    De route (1.33.0) gaat alleen mee als de eigenaar dat aanzette. Zelfde functie als in routes.sql: houd ze gelijk.
 create or replace function public.strip_hidden(d jsonb, share jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -28,17 +29,26 @@ declare
   h boolean := public.stat_hidden(d, share, 'hr');
   c boolean := public.stat_hidden(d, share, 'kcal');
   keep text[] := array['id', 'kind', 'sport', 'name', 'start', 'gymId', 'templateId', 'items', 'feel', 'note', 'imported', 'src'];
+  rs text := case when share ->> 'route' in ('trim', 'full') then share ->> 'route' end;
+  rh jsonb := d -> 'hide' -> 'route';
+  line jsonb;
   r jsonb;
 begin
   if d ->> 'kind' is distinct from 'cardio' then return d; end if;
-  if not (p or ds or h or c) then return d - 'hide'; end if;
-  if not p then keep := keep || array['end', 'testPace']; end if;
-  if not ds then keep := keep || array['dist']; end if;
-  if not p and not ds then keep := keep || array['goal', 'ep']; end if;
-  if not h then keep := keep || array['hr', 'hrMax']; end if;
-  if not c then keep := keep || array['kcal']; end if;
-  select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) into r from jsonb_each(d) e where e.key = any (keep);
-  if p then r := r || jsonb_build_object('end', d -> 'start'); end if;
+  rs := case when ds or rh = 'true'::jsonb then null when rh = 'false'::jsonb then coalesce(rs, 'trim') else rs end;
+  line := case rs when 'full' then d -> 'route' when 'trim' then d -> 'routeCut' end;
+  if not (p or ds or h or c) then
+    r := d - array['hide', 'route', 'routeCut'];
+  else
+    if not p then keep := keep || array['end', 'testPace']; end if;
+    if not ds then keep := keep || array['dist']; end if;
+    if not p and not ds then keep := keep || array['goal', 'ep']; end if;
+    if not h then keep := keep || array['hr', 'hrMax']; end if;
+    if not c then keep := keep || array['kcal']; end if;
+    select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) into r from jsonb_each(d) e where e.key = any (keep);
+    if p then r := r || jsonb_build_object('end', d -> 'start'); end if;
+  end if;
+  if jsonb_typeof(line) = 'string' then r := r || jsonb_build_object('route', line); end if;
   return r;
 end $$;
 

@@ -1637,3 +1637,26 @@ button.stat.lk { position: relative; text-align: left; }
 .cal-day.frz { background: var(--ice-soft); color: var(--ice); }
 .cal-flake { position: absolute; left: -5px; top: -4px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); color: var(--ice); display: grid; place-items: center; }
 .cal-flake .ic.xs { width: 14px; height: 14px; vertical-align: 0; }
+
+/* Routes (1.33.0) */
+.rou-card { padding: 0; overflow: hidden; }
+.rou-svg { display: block; width: 100%; height: auto; }
+.rou-thumb { width: 48px; height: 48px; flex: none; border-radius: 10px; background: var(--surface-2); }
+.rou-thumb.none { display: grid; place-items: center; }
+.rou-line { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.rou-line.dim { stroke: var(--text-3); stroke-opacity: 0.6; stroke-width: 2.5; stroke-dasharray: 1 5; }
+.rou-thumb .rou-line { stroke-width: 2.5; }
+.rou-start { fill: var(--ok); stroke: var(--surface); stroke-width: 2; }
+.rou-end { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+.rou-bar { fill: none; stroke: var(--text-3); stroke-width: 1.5; }
+.rou-bar-t { fill: var(--text-2); font-size: 11px; font-weight: 600; }
+.rou-note { margin: 0; padding: 10px 14px 2px; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.rou-note:last-child { padding-bottom: 10px; }
+.rou-rows .list-row { color: var(--text); }
+.rou-best { color: var(--accent-text); font-weight: 700; }
+.rou-val { display: flex; flex-direction: column; align-items: flex-end; flex: none; font-variant-numeric: tabular-nums; }
+.rou-val b { font-size: 16px; }
+.rou-val small { font-size: 13px; color: var(--text-2); }
+.rou-val .ic, .hint > .ic.xs { color: var(--accent-text); }
+.rou-up p { margin: 6px 0 10px; line-height: 1.45; font-size: 14.5px; color: var(--text-2); }
+.rou-up .g-btn { margin-top: 12px; }

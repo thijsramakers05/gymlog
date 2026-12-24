@@ -2,7 +2,7 @@
 // 1.21.0: Garmin werkt via een iPhone-opdracht (zie js/garmin.js). Hier maakt de gebruiker de koppeltekst
 // (ophaalcode + eigen Garmin-sleutel, alleen in het geheugen) die hij in de opdracht plakt.
 import { S } from '../store.js';
-import { A, registerView, render, go } from '../core.js';
+import { A, registerView, render, go, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, relDay } from '../util.js';
 import { navBar } from './shared.js';
@@ -11,6 +11,8 @@ import { isIOS } from '../device.js';
 import * as cloud from '../cloud.js';
 import * as G from '../garmin.js';
 import { watchSection, watchPaired } from './watch.js';
+import { askRouteShare } from './routes.js';
+import { syncRoutes, refreshRoutes, routesOn, routesGot, setRoutesOn, hasRoute } from '../routes.js';
 
 const KEY_URL = 'https://connect.garmin.com/app/settings/personalApiToken';
 const SHORTCUT_URL = 'garmin/Gymbie-Garmin.shortcut';
@@ -37,6 +39,7 @@ export async function runSync({ manual = false, quiet = false } = {}) {
   const recBefore = JSON.stringify(G.recoveryCached());
   try {
     const added = await G.syncGarmin({ manual });
+    const routes = await syncRoutes({ manual }).catch(() => []); // daarna de routes, want die horen bij een training
     if (added && added.length) {
       if (!busyWorkout()) render();
       toast(G.addedText(added), 'check', {
@@ -46,9 +49,13 @@ export async function runSync({ manual = false, quiet = false } = {}) {
     } else if (added && added.merged && added.merged.length) {
       if (!busyWorkout()) render();
       toast(t(added.merged.length === 1 ? 'gMerged1' : 'gMergedN', { n: added.merged.length }), 'check');
+    } else if (routes.length) {
+      if (!busyWorkout()) render();
+      toast(t(routes.length === 1 ? 'rouAdded1' : 'rouAddedN', { n: routes.length }), 'check');
     } else if (manual && added) {
       toast(G.lastDrop() ? t('gNothingNew') : t('gNothingYet'));
     }
+    if (routes.length) setTimeout(askRouteShare, 1200);
     if (!(added && added.length) && !busyWorkout() && JSON.stringify(G.recoveryCached()) !== recBefore) render();
     if (manual && !quiet) render();
   } catch (e) {
@@ -144,6 +151,29 @@ function setupSteps() {
     <p class="hint">${t('gPrivacy')}</p>`;
 }
 
+// Routes (1.33.0) komen alleen mee met de nieuwe opdracht. Is er nog nooit een binnengekomen, dan uitleggen hoe je
+// die installeert. De koppeltekst staat nog in de oude opdracht, dus een nieuwe sleutel is niet nodig.
+let rouAsked = 0;
+function askRoutesState() {
+  if (!G.connected() || !cloud.loggedIn() || Date.now() - rouAsked < 60000) return;
+  rouAsked = Date.now();
+  refreshRoutes().then((ch) => { if (ch && route.name === 'garmin') render(); }).catch(() => {});
+}
+function routesUpgrade() {
+  if (!isIOS || !routesOn() || routesGot() || !G.lastDrop() || setup || linkText) return '';
+  if (!S.sessions.some((s) => s.src === 'garmin' && ['run', 'bike'].includes(s.sport) && s.dist > 0)) return '';
+  checkShortcut();
+  if (!shortcutOk) return '';
+  return `<div class="card rou-up"><b>${t('rouUpH')}</b><p>${t('rouUpText')}</p>
+    <ol class="g-steps"><li>${t('rouUp1')}</li><li>${t('rouUp2')}</li><li>${t('rouUp3')}</li></ol>${installButton()}</div>`;
+}
+A.gToggleRoutes = async () => {
+  const p = setRoutesOn(!routesOn()); // zet de nieuwe stand meteen
+  render();
+  try { await p; } catch (e) { toast(G.errText(e), 'warn'); }
+  render();
+};
+
 registerView('garmin', () => {
   const head = navBar({ title: 'Garmin', backTo: 'settings' });
   if (!cloud.loggedIn()) {
@@ -166,12 +196,15 @@ registerView('garmin', () => {
     <div class="list-card">
       <button class="list-row" data-a="gToggleAll">${icon('list')}<span class="lr-main">${t('gAll')}<small>${t(G.importAll() ? 'gAllOnSub' : 'gAllOffSub')}</small></span><span class="switch ${G.importAll() ? 'on' : ''}"></span></button>
       <button class="list-row" data-a="gToggleRec">${icon('heart')}<span class="lr-main">${t('gRecSetting')}<small>${t('gRecSettingSub')}</small></span><span class="switch ${G.recoveryOn() ? 'on' : ''}"></span></button>
+      <button class="list-row" data-a="gToggleRoutes" aria-pressed="${routesOn()}">${icon('route')}<span class="lr-main">${t('rouSetting')}<small>${t(routesOn() ? 'rouSettingOn' : 'rouSettingOff')}</small></span><span class="switch ${routesOn() ? 'on' : ''}"></span></button>
+      ${S.sessions.some(hasRoute) ? `<button class="list-row" data-a="go" data-to="routes">${icon('list')}<span class="lr-main">${t('enRoutes')}<small>${t('rouListSub')}</small></span>${icon('chevR', 'sm muted')}</button>` : ''}
     </div>
+    ${routesUpgrade()}
     <p class="hint">${t('gHowWorks')}</p>
     ${setup || linkText ? setupSteps() : `<div class="list-card"><button class="list-row" data-a="gSetup">${icon('phone')}<span class="lr-main">${t('gSetupAgain')}<small>${t('gSetupAgainSub')}</small></span></button></div>`}
     <div class="list-card"><button class="list-row danger" data-a="gDisconnect">${icon('trash')}<span class="lr-main">${t('gDisconnect')}</span></button></div>
     ${watchSection()}`;
-}, { tab: 'profile' });
+}, { tab: 'profile', after: askRoutesState });
 
 A.gSetup = () => { setup = true; render(); };
 A.gMake = async (el) => {

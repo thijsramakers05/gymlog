@@ -10,6 +10,7 @@ import * as E from '../endu.js';
 import { actionSheet, choose, confirmDialog, openSheet, updateSheet, closeSheet, sheetEl, toast } from '../ui.js';
 import { connected as garminConnected } from '../garmin.js';
 import { recoveryCard, garminNotice, runSync } from './garmin.js';
+import { routeSvg } from '../routes.js';
 
 const TABS = ['next', 'schema', 'progress', 'routes'];
 let sub = (() => { try { const v = localStorage.getItem('gymbie-endu-tab'); return TABS.includes(v) ? v : 'next'; } catch (e) { return 'next'; } })();
@@ -603,7 +604,7 @@ function viewRoutes(plan) {
       <div class="en-pace-in"><input class="in" id="en-pace-${sp}" inputmode="decimal" placeholder="${sp === 'bike' ? '25' : sp === 'swim' ? '2:10' : '6:30'}" value="${esc(ownTxt)}" autocomplete="off"><button class="btn small secondary" data-a="enPaceSet" data-sp="${sp}">${t('enPin')}</button>${own ? `<button class="btn small ghost" data-a="enPaceAuto" data-sp="${sp}">${t('enAuto')}</button>` : ''}</div></div>`;
   };
   return `<h2 class="list-h">${t('enRoutes')}</h2>
-    <div class="list-card">${routes.length ? routes.map((r) => `<div class="list-row">${icon('route')}<span class="lr-main">${esc(r.name)}<small>${esc(`${E.fmtKm(r.km)} km · ${spName[r.sport] || ''} · ${lapTxt(r)}`)}</small></span><button class="icon-btn" data-a="enRouteDel" data-id="${r.id}" aria-label="${t('delete')}">${icon('trash', 'sm')}</button></div>`).join('') : `<div class="list-row"><span class="lr-main muted">${t('enNoRoutesYet')}</span></div>`}</div>
+    <div class="list-card">${routes.length ? routes.map((r) => `<div class="list-row">${r.line ? routeSvg(r.line, { thumb: true, w: 40 }) : icon('route')}<span class="lr-main" ${r.line ? `role="button" data-a="go" data-to="route/${esc(r.id)}"` : ''}>${esc(r.name)}<small>${esc(`${E.fmtKm(r.km)} km · ${spName[r.sport] || ''} · ${lapTxt(r)}`)}</small></span><button class="icon-btn" data-a="enRouteDel" data-id="${r.id}" aria-label="${t('delete')}">${icon('trash', 'sm')}</button></div>`).join('') : `<div class="list-row"><span class="lr-main muted">${t('enNoRoutesYet')}</span></div>`}</div>
     <div class="card en-route-add">
       <label class="field"><span>${t('name')}</span><input id="en-r-name" maxlength="60" placeholder="${esc(t('enRoutePh'))}" autocomplete="off"></label>
       <div class="field-row"><label class="field"><span>${t('enRouteKm')}</span><input id="en-r-km" inputmode="decimal" placeholder="4,2" autocomplete="off"></label>

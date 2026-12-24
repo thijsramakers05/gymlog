@@ -6,7 +6,8 @@
 // Training: { id, sport: run|bike|swim|strength|other, label, minutes, maxMinutes, dist (m), title, steps, test, day (1 = ma … 7 = zo) }
 // Gedaan = een gewone cardiosessie met ep: '<schema>|<training>' (dus ook in historie, bij vrienden en in de statistieken).
 // Overgeslagen, of kracht/overig gedaan: S.endMarks['<schema>|<training>'] = { st: 'skip'|'done', date: 'jjjj-mm-dd' }.
-// Instellingen (gesynct): S.endu = { on, active, runPaceSec, bikeKmh, swimPaceSec, routes: [{ id, name, km, sport: run|bike|both }] }.
+// Instellingen (gesynct): S.endu = { on, active, runPaceSec, bikeKmh, swimPaceSec, routes: [{ id, name, km, sport: run|bike|both, line? }] }.
+// line = de lijn van een route uit Garmin (1.33.0, zie routes.js); rouOff = geheime verschuiving bij het weglaten van begin en eind.
 // Welke modus (Gym of Duur) je ziet, onthoudt elk toestel zelf (localStorage).
 import { S, persist } from './store.js';
 import { uid, DAY, startOfDay, addDays } from './util.js';

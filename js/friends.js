@@ -54,8 +54,11 @@ const myProfile = () => (F.owner === myId() ? F.profile : undefined); // undefin
 const hideKey = () => 'gymbie-hide-' + myId();
 // Ook zonder internet moeten de slotjes kloppen: de laatst bekende standaard staat op dit toestel
 function keepHide() {
-  const h = F.profile && F.profile.share && F.profile.share.hide;
-  try { localStorage.setItem(hideKey(), JSON.stringify(isObj(h) ? h : {})); } catch (e) { /* privémodus */ }
+  const sh = (F.profile && F.profile.share) || {};
+  try {
+    localStorage.setItem(hideKey(), JSON.stringify(isObj(sh.hide) ? sh.hide : {}));
+    localStorage.setItem(rouKey(), sh.route || '');
+  } catch (e) { /* privémodus */ }
 }
 let hideWant = null; // net gekozen, nog onderweg naar de server
 let hideSeq = 0;
@@ -85,6 +88,37 @@ export async function setHideDefault(k, on) {
   } finally {
     if (seq === hideSeq) hideWant = null;
   }
+}
+
+// ---------- Wie mag je routes zien? (1.33.0, supabase/routes.sql) ----------
+// profiles.share.route: 'none' = alleen jij, 'trim' = vrienden zonder begin- en eindpunt, 'full' = vrienden de hele route.
+// Nog niets gekozen telt als alleen jij. Per training gaat s.hide.route voor: true = alleen jij, false = vrienden.
+export const ROUTE_SHARE = ['none', 'trim', 'full'];
+const rouKey = () => 'gymbie-route-share-' + myId();
+export function routeShare() {
+  const p = myProfile();
+  let v = p && p.share && p.share.route;
+  if (!p) try { v = localStorage.getItem(rouKey()); } catch (e) { v = null; }
+  return ROUTE_SHARE.includes(v) ? v : null;
+}
+export async function setRouteShare(v) {
+  if (!myProfile()) await loadAll(true);
+  if (!myProfile()) throw F.error || err('offline');
+  await updateProfile({ share: { ...DEFAULT_SHARE, ...(F.profile.share || {}), hide: hideDefault(), route: v } });
+}
+// Wat vrienden van deze route zien (zelfde regels als strip_hidden in de database)
+export function routeSeen(s) {
+  const own = isObj(s.hide) ? s.hide.route : undefined;
+  if (own === true || isHidden(s.hide, 'dist')) return 'none';
+  const v = routeShare() || 'none';
+  const m = v === 'none' && own === false ? 'trim' : v;
+  return m === 'trim' && !s.routeCut ? 'none' : m;
+}
+// Keuze voor één training. Gelijk aan de standaard = geen eigen keuze bewaren. Geeft de nieuwe s.hide terug.
+export function routeHide(hide, friends) {
+  const h = isObj(hide) ? { ...hide } : {};
+  if (friends === ((routeShare() || 'none') !== 'none')) delete h.route; else h.route = !friends;
+  return Object.keys(h).length ? h : null;
 }
 
 async function loadBasics(id) {

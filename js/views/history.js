@@ -15,6 +15,8 @@ import { isCardio, sportOf, sportName } from '../plan.js';
 import { cardioStatsLine, cardioTitle, cardioDetail } from './cardio.js';
 import { tplFromSession } from '../trash.js';
 import { askDeleteSession } from './trash.js';
+import { hasRoute } from '../routes.js';
+import { wipeRoute } from './routes.js';
 
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); })();
 let selDay = null;
@@ -106,7 +108,7 @@ registerView('history', () => {
     ? list.filter((s) => startOfDay(s.start) === selDay)
     : list.filter((s) => s.start >= calMonth && s.start < mEnd);
   const head = selDay ? fmtDateLong(selDay) : m.toLocaleDateString(locale(), { month: 'long' });
-  return `<header class="big-head"><h1>${t('tabHistory')}</h1></header>
+  return `<header class="big-head"><h1>${t('tabHistory')}</h1>${S.sessions.some(hasRoute) ? `<button class="head-pill" data-a="go" data-to="routes">${icon('route', 'sm')}<span>${t('enTab_routes')}</span></button>` : ''}</header>
     ${statTiles()}
     <div class="card cal">${calendar(list)}</div>
     <div class="section-head"><h2 class="cap-first">${esc(head)}</h2>${selDay ? `<button class="link" data-a="calClear">${t('showMonth')}</button>` : ''}</div>
@@ -217,11 +219,13 @@ A.sessMenu = async (el) => {
       options: [
         { label: t('edit'), value: 'edit', icon: 'note' },
         ...(myId() ? [{ label: t('togetherTag'), value: 'together', icon: 'users' }] : []),
+        ...(hasRoute(s) ? [{ label: t('rouWipe'), value: 'route', icon: 'route' }] : []),
         { label: t('deleteCardio'), value: 'del', icon: 'trash', danger: true },
       ],
     });
     if (c === 'edit') go('cardio/' + s.id);
     else if (c === 'together') tagFriends(s);
+    else if (c === 'route') wipeRoute(s);
     else if (c === 'del') {
       if (await askDeleteSession(s)) back('history');
     }

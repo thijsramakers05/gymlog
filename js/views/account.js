@@ -6,6 +6,7 @@ import { navBar } from './shared.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
 import { confirmDialog, promptText, toast } from '../ui.js';
+import { routeShareText } from './routes.js';
 
 A.shareToggle = async (el) => {
   const k = el.dataset.k;
@@ -104,7 +105,10 @@ function friendsSettingsHTML() {
       const on = fr.isHidden(null, k);
       return `<button class="list-row" data-a="hideToggle" data-k="${k}" aria-pressed="${on}">${icon(on ? 'lock' : 'unlock', on ? '' : 'muted')}<span class="lr-main">${t(HIDE_LABELS[k][0])}${HIDE_LABELS[k][1] ? `<small>${t(HIDE_LABELS[k][1])}</small>` : ''}</span><span class="switch ${on ? 'on' : ''}"></span></button>`;
     }).join('')}</div>
-    <p class="hint">${t('hideAllHint')}</p>`;
+    <p class="hint">${t('hideAllHint')}</p>
+    <h2 class="list-h">${t('enTab_routes')}</h2>
+    <div class="list-card"><button class="list-row" data-a="rouShare">${icon('route')}<span class="lr-main">${t('rouShareQ')}<small>${esc(routeShareText())}</small></span>${icon('chevR', 'sm muted')}</button></div>
+    <p class="hint">${t('rouAccHint')}</p>`;
 }
 
 function accountHTML() {

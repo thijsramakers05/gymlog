@@ -4,9 +4,20 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.32.0';
+export const VERSION = '1.33.0';
 
 export const CHANGES = [
+  {
+    v: '1.33.0',
+    date: '2026-12-24',
+    go: { to: 'garmin', label: ['Naar Garmin', 'Go to Garmin'] },
+    items: [
+      ['Nieuw: je routes uit Garmin. Bij je runs en ritten buiten zie je nu de lijn die je liep of reed.', 'New: your routes from Garmin. Your outdoor runs and rides now show the line you ran or rode.'],
+      ['Jij kiest wie ze ziet: alleen jij, vrienden zonder je begin- en eindpunt, of vrienden de hele route. Tot je kiest ziet alleen jij ze.', 'You choose who sees them: only you, friends without your start and finish, or friends the whole route. Until you choose, only you see them.'],
+      ['Doe je een rondje vaker? Bewaar het met een naam en Gymbie zet je tijden onder elkaar.', 'Doing a route more often? Save it with a name and Gymbie lists your times together.'],
+      ['Had je Garmin al gekoppeld? Installeer dan één keer de nieuwe opdracht. Hoe dat gaat staat bij Profiel › Instellingen › Garmin.', 'Already connected Garmin? Install the new shortcut once. You will find out how under Profile › Settings › Garmin.'],
+    ],
+  },
   {
     v: '1.32.0',
     date: '2026-12-23',
