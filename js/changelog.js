@@ -4,9 +4,19 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.33.0';
+export const VERSION = '1.33.1';
 
 export const CHANGES = [
+  {
+    v: '1.33.1',
+    date: '2026-12-26',
+    only: 'watch',
+    items: [
+      ['Klaar voor versie 4 van Gymbie op je horloge: bij oefeningen met je lichaamsgewicht zie je alleen nog je herhalingen.', 'Ready for version 4 of Gymbie on your watch: bodyweight exercises now show only your reps.'],
+      ['Hang je er gewicht aan, zoals bij dips met een gordel? Houd UP ingedrukt en kies Extra gewicht.', 'Adding weight, such as dips with a belt? Hold UP and choose Extra gewicht.'],
+      ['Ook nieuw in versie 4: getallen typen, een stugger wiel, en alles werkt ook zonder touchscreen.', 'Also new in version 4: type numbers, a firmer wheel, and everything works without a touchscreen too.'],
+    ],
+  },
   {
     v: '1.33.0',
     date: '2026-12-24',

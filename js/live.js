@@ -46,6 +46,7 @@ export function exVal(it, gid) {
     g: clean(t('m_' + ((ex && ex.muscle) || 'other')), 24),
     ...(it.equip ? { m: it.equip } : {}),
     ...(st ? { c: st } : {}),
+    ...(eq === 'bodyweight' ? { b: 1 } : {}), // lichaamsgewicht: het horloge laat het kg-vakje weg
   };
 }
 
