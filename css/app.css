@@ -790,6 +790,19 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .cmt-send:disabled { opacity: 0.5; }
 .cmt-count { font-size: 12px; color: var(--text-3); text-align: right; margin-top: 4px; }
 .cmt-count.warn { color: var(--danger); }
+.cmt-rules { display: block; font-size: 13px; padding: 10px 0 2px; }
+
+/* Privacy en huisregels (1.34.0): de tekst komt uit privacy.html */
+.legal h1 { display: none; }
+.legal .sub { font-size: 13px; color: var(--text-2); margin: 0 4px 10px; }
+.legal section { background: var(--surface); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
+.legal h2 { font-size: 17px; margin: 0 0 8px; }
+.legal p { margin: 0 0 10px; line-height: 1.45; }
+.legal ul { margin: 0 0 10px; padding-left: 20px; list-style: disc; }
+.legal li { margin-bottom: 6px; line-height: 1.45; }
+.legal section > :last-child { margin-bottom: 0; }
+.legal a { color: var(--accent-text); font-weight: 600; overflow-wrap: anywhere; }
+.legal.rules { padding: 4px 20px 12px; }
 .cmt-n { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 13.5px; font-weight: 700; color: var(--text-2); flex: none; }
 .cmt-link { display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 16px; border-radius: 24px; background: var(--surface-2); color: var(--text-2); font-weight: 650; font-size: 16px; margin-left: auto; }
 .lr-main small.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
@@ -1600,6 +1613,8 @@ body.has-active .upd-bar { bottom: calc(var(--tab-h) + var(--safe-b) + 66px); }
 .g-steps + .field, .g-steps + .g-made { margin-top: 10px; }
 .gw-p { margin: 0; line-height: 1.45; }
 .field .gw-code { height: 54px; font-size: 26px; font-weight: 700; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.gw-ok { margin-top: 12px; line-height: 1.4; }
+.gw-more { display: block; font-size: 14px; padding: 8px 0 14px; text-align: left; }
 .g-steps[start] { margin-top: 12px; }
 .g-made { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14.5px; font-weight: 600; color: var(--ok-text); }
 .g-btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 8px; }

@@ -7,6 +7,7 @@ import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
 import { confirmDialog, promptText, toast } from '../ui.js';
 import { routeShareText } from './routes.js';
+import { legalRow } from './legal.js';
 
 A.shareToggle = async (el) => {
   const k = el.dataset.k;
@@ -61,7 +62,8 @@ function formHTML() {
       <button type="submit" class="btn primary btn-block" data-a="accSubmit" ${busy ? 'disabled' : ''}>${busy ? t('busy') : login ? t('login') : t('signupBtn')}</button>
       ${login ? `<button type="button" class="link acc-forgot" data-a="accForgot">${t('forgotPw')}</button>` : ''}
     </form>
-    <p class="hint">${t('accPrivacy')}</p>`;
+    <p class="hint">${login ? '' : t('accAgree') + ' '}${t('accPrivacy')}</p>
+    <div class="list-card">${legalRow()}</div>`;
 }
 
 const SHARE_LABELS = {
@@ -123,6 +125,7 @@ function accountHTML() {
     ${friendsSettingsHTML()}
     <h2 class="list-h">${t('account')}</h2>
     <div class="list-card">
+      ${legalRow()}
       <button class="list-row" data-a="accLogout">${icon('logout')}<span class="lr-main">${t('logout')}<small>${t('logoutSub')}</small></span></button>
       <button class="list-row danger" data-a="accDelete">${icon('trash')}<span class="lr-main">${t('deleteAccount')}<small>${t('deleteAccountSub')}</small></span></button>
     </div>`;

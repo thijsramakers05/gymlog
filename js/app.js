@@ -17,6 +17,7 @@ import './views/plan.js';
 import './views/cardio.js';
 import './views/routes.js';
 import './views/account.js';
+import './views/legal.js';
 import './views/friends.js';
 import './views/template.js';
 import { tick } from './views/workout.js';

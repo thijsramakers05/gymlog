@@ -454,6 +454,13 @@ export async function deleteComment(owner, sid, id) {
   updateBadge();
   await loadThread(owner, sid, true);
 }
+// Reactie melden (1.34.0, supabase/store.sql). reason: rude, spam, unsafe of other. Geeft 'reported', 'gone' of 'own'.
+export async function reportComment(owner, sid, id, reason) {
+  const r = await rpc('comment_report', { p_id: id, p_reason: reason });
+  const st = r && r.state;
+  if (st === 'gone') await loadThread(owner, sid, true);
+  return st;
+}
 // Emoji's op een reactie: { emoji: aantal } (database van vóór 1.25.0: alles telt als 👍)
 export const cmtReacts = (c) => (c.reactions && typeof c.reactions === 'object' ? c.reactions : c.likes ? { [DEF_REACT]: c.likes } : {});
 export const cmtMine = (c) => (c.liked ? okReact(c.my_emoji) : null);

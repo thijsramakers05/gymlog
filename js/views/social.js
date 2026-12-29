@@ -9,6 +9,7 @@ import { navBar } from './shared.js';
 import { actionSheet, confirmDialog, choose, toast, openSheet, closeSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
 import * as fr from '../friends.js';
+import './legal.js'; // A.rulesShow
 
 const MAX = 500;
 
@@ -132,7 +133,7 @@ function cmtHTML(owner, sid, c, topAuthor) {
         <button class="cmt-like ${c.liked ? 'on' : ''}" data-a="cmtLike" data-lp="cmtPick" ${ds} ${mine ? 'disabled' : ''} aria-pressed="${!!c.liked}" aria-label="${t('likeComment')}">${reactIcons(fr.cmtReacts(c))}${c.likes ? `<span>${c.likes}</span>` : ''}</button>
         ${mine ? '' : `<button class="cmt-act re-more sm" data-a="cmtPick" ${ds} aria-label="${t('reactPick')}">🙂<i>+</i></button>`}
         <button class="cmt-act" data-a="cmtReply" ${ds} data-name="${esc(c.name || '')}">${t('commentReply')}</button>
-        ${mine || owner === me ? `<button class="cmt-act more" data-a="cmtMenu" ${ds} aria-label="${t('more')}">${icon('more', 'sm')}</button>` : ''}
+        <button class="cmt-act more" data-a="cmtMenu" ${ds} aria-label="${t('more')}">${icon('more', 'sm')}</button>
       </div>
     </div>
   </div>`;
@@ -170,6 +171,7 @@ export function commentsSection(owner, sid) {
           <button class="cmt-send" data-a="cmtSend" data-o="${owner}" data-s="${esc(sid)}" aria-label="${t('commentSend')}" ${sending ? 'disabled' : ''}>${icon('send')}</button>
         </div>
         <div class="cmt-count ${len > MAX - 50 ? 'warn' : ''}" ${len > MAX - 100 ? '' : 'hidden'}>${len}/${MAX}</div>
+        <button class="link cmt-rules" data-a="rulesShow">${t('rulesTitle')}</button>
       </div>
     </div>`;
 }
@@ -278,7 +280,8 @@ A.cmtMenu = async (el) => {
   const mine = c.author === cloud.myId();
   const opts = [];
   if (mine) opts.push({ label: t('commentEdit'), value: 'edit', icon: 'note' });
-  opts.push({ label: t('commentDelete'), value: 'del', icon: 'trash', danger: true });
+  else opts.push({ label: t('commentReport'), value: 'report', icon: 'warn' });
+  if (mine || owner === cloud.myId()) opts.push({ label: t('commentDelete'), value: 'del', icon: 'trash', danger: true });
   const v = await actionSheet({ title: mine ? t('yourComment') : t('commentBy', { name: c.name || '?' }), sub: c.body.length > 80 ? c.body.slice(0, 80) + '…' : c.body, options: opts });
   if (v === 'edit') {
     const d = draftFor(owner, sid);
@@ -298,6 +301,16 @@ A.cmtMenu = async (el) => {
       toast(errMsg(e), 'warn');
     }
     render();
+  } else if (v === 'report') {
+    const why = await actionSheet({ title: t('reportQ'), sub: t('reportSub'), options: ['rude', 'spam', 'unsafe', 'other'].map((k) => ({ label: t('report_' + k), value: k })) });
+    if (!why) return;
+    try {
+      const st = await fr.reportComment(owner, sid, id, why);
+      toast(t(st === 'gone' ? 'reportGone' : 'reportDone'), 'check');
+      if (st === 'gone') render();
+    } catch (e) {
+      toast(errMsg(e), 'warn');
+    }
   }
 };
 

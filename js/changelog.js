@@ -4,9 +4,18 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.33.1';
+export const VERSION = '1.34.0';
 
 export const CHANGES = [
+  {
+    v: '1.34.0',
+    date: '2026-12-29',
+    items: [
+      ['Nieuw: een reactie die niet kan, kun je nu melden. Tik onder de reactie op de drie puntjes.', 'New: you can now report a comment that isn’t okay. Tap the three dots below the comment.'],
+      ['Bij Profiel › Account lees je wat Gymbie met je gegevens doet, en de huisregels voor reacties.', 'Under Profile › Account you can read what Gymbie does with your data, and the house rules for comments.'],
+      ['Heb je een Garmin-horloge? We werken aan een app voor de Garmin-winkel. Het koppelen zit al klaar bij Profiel › Instellingen › Garmin.', 'Have a Garmin watch? We’re working on an app for the Garmin store. Pairing is already in place under Profile › Settings › Garmin.'],
+    ],
+  },
   {
     v: '1.33.1',
     date: '2026-12-26',

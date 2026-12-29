@@ -164,9 +164,11 @@ export async function forgetAccountLocally() {
 
 export async function deleteAccount() {
   const uid = auth.user.id;
-  const list = await api('/storage/v1/object/list/photos', { method: 'POST', body: { prefix: uid, limit: 1000, offset: 0 } });
-  if (list && list.length) {
+  for (let i = 0; i < 20; i++) { // per 1000 foto's, tot er geen meer zijn
+    const list = await api('/storage/v1/object/list/photos', { method: 'POST', body: { prefix: uid, limit: 1000, offset: 0 } });
+    if (!list || !list.length) break;
     await api('/storage/v1/object/photos', { method: 'DELETE', body: { prefixes: list.map((o) => uid + '/' + o.name) } });
+    if (list.length < 1000) break;
   }
   await api('/rest/v1/rpc/delete_my_account', { method: 'POST', body: {} });
   await forgetAccountLocally();

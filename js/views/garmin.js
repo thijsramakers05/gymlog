@@ -177,8 +177,7 @@ A.gToggleRoutes = async () => {
 registerView('garmin', () => {
   const head = navBar({ title: 'Garmin', backTo: 'settings' });
   if (!cloud.loggedIn()) {
-    return `${head}<div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p><p class="muted small">${t('gNeedLogin')}</p>
-      <button class="btn primary btn-block" data-a="go" data-to="account">${t('accountLogin')}</button></div>`;
+    return `${head}${watchSection()}<div class="card g-intro">${icon('phone', 'lg')}<p>${t('gIntro')}</p><p class="muted small">${t('gNeedLogin')}</p></div>`;
   }
   if (!G.connected()) {
     return `${head}${watchSection()}<div class="card g-intro">${icon('watch', 'lg')}<p>${t('gIntro')}</p></div>${setupSteps()}`;

@@ -1,7 +1,8 @@
 -- Gymbie: Gymbie op het Garmin-horloge (1.29.0)
 -- Uitvoeren in Supabase → SQL Editor. Opnieuw uitvoeren kan geen kwaad.
 -- Onderaan staat een zelftest die zichzelf terugdraait. Gaat daar iets mis, dan wordt niets van dit bestand bewaard.
--- LET OP: voer daarna altijd watch-live.sql opnieuw uit. Dat bestand vervangt watch_sync (samen trainen, 1.31.0).
+-- LET OP: voer daarna altijd watch-live.sql en store.sql opnieuw uit. watch-live.sql vervangt watch_sync (samen trainen, 1.31.0),
+-- store.sql vervangt watch_start, watch_confirm, watch_status en watch_revoke (koppelen voor iedereen, 1.34.0).
 --
 -- Werking:
 --  1. Koppelen: het horloge vraagt een code van 6 cijfers (10 minuten geldig) en krijgt meteen een eigen sleutel.
@@ -133,6 +134,7 @@ begin
 end $$;
 
 -- 7. Gymbie: code bevestigen (ingelogd). Hoogstens 10 pogingen per uur.
+drop function if exists public.watch_confirm(text, boolean); -- uit store.sql
 create or replace function public.watch_confirm(p_code text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare

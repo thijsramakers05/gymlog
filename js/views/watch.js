@@ -1,7 +1,7 @@
 // Horloge koppelen (onderdeel van het Garmin-scherm) en workouts van het horloge vanzelf binnenhalen (1.29.0).
-// Alleen zichtbaar voor accounts die mogen koppelen (watch_testers in supabase/watch.sql).
+// Sinds 1.34.0 voor iedereen, met toestemming (supabase/store.sql).
 import { S } from '../store.js';
-import { A, IN, render, go, route } from '../core.js';
+import { A, IN, CH, render, go, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, relDay } from '../util.js';
 import { choose, confirmDialog, toast } from '../ui.js';
@@ -12,6 +12,7 @@ import { errText } from '../garmin.js';
 import { liveLag } from '../live.js';
 
 let code = '';       // wat er in het codeveld staat (blijft staan als het scherm ververst)
+let consent = false; // toestemming aangevinkt
 let busy = false;
 let checked = 0;     // laatste keer dat de stand is opgevraagd
 let askAfter = 0;    // tot dan niet opnieuw vragen welke van twee workouts je wilt houden
@@ -69,23 +70,28 @@ export function initWatch() {
 async function check() {
   if (Date.now() - checked < 15000) return;
   checked = Date.now();
-  const before = JSON.stringify([W.wState().allowed, W.wState().seen, W.watchOn()]);
+  const before = JSON.stringify([W.wState().seen, W.watchOn()]);
   try {
     await W.status();
   } catch (e) { return; } // geen internet, of de database kent het horloge nog niet
-  if (route.name === 'garmin' && JSON.stringify([W.wState().allowed, W.wState().seen, W.watchOn()]) !== before) render();
+  if (route.name === 'garmin' && JSON.stringify([W.wState().seen, W.watchOn()]) !== before) render();
 }
 
 export function watchSection() {
-  if (!cloud.loggedIn()) return '';
+  if (!cloud.loggedIn()) {
+    return `<h2 class="list-h">${t('gwH')}</h2>
+      <div class="card g-intro"><p>${t('gwLogin')}</p>
+        <button class="btn primary btn-block" data-a="go" data-to="account">${t('accountLogin')}</button></div>`;
+  }
   check();
   const s = W.wState();
-  if (!s.allowed && !W.watchOn()) return '';
   if (!W.watchOn()) {
     return `<h2 class="list-h">${t('gwH')}</h2>
       <div class="card">
         <p class="gw-p">${t('gwHow')}</p>
         <label class="field"><span>${t('gwCode')}</span><input class="gw-code" data-in="wCode" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" placeholder="000 000" value="${esc(code)}"></label>
+        <label class="toggle-row gw-ok"><span>${t('gwOk')}</span><input type="checkbox" data-ch="wOk" ${consent ? 'checked' : ''}></label>
+        <button class="link gw-more" data-a="go" data-to="privacy">${t('gwOkMore')}</button>
         <button class="btn primary btn-block" data-a="wPair" ${busy ? 'disabled' : ''}>${t(busy ? 'gMaking' : 'gwPair')}</button>
       </div>`;
   }
@@ -102,20 +108,22 @@ export function watchSection() {
 }
 
 IN.wCode = (el) => { code = el.value; };
+CH.wOk = (el) => { consent = el.checked; };
 
 A.wPair = async () => {
   if (busy) return;
   const digits = code.replace(/\D/g, '');
   if (digits.length !== 6) { toast(t('gwCodeShort'), 'warn'); return; }
+  if (!consent) { toast(t('gwOkFirst'), 'warn'); return; }
   busy = true;
   render();
   let msg = ['gwErr', 'warn'];
   try {
-    const st = await W.pair(digits);
-    if (st === 'paired') { code = ''; msg = ['gwPairedNow', 'check']; }
+    const st = await W.pair(digits, consent);
+    if (st === 'paired') { code = ''; consent = false; msg = ['gwPairedNow', 'check']; }
     else if (st === 'unknown_code') msg = ['gwCodeWrong', 'warn'];
     else if (st === 'too_often') msg = ['gwTooOften', 'warn'];
-    else if (st === 'not_allowed') msg = ['gwNotAllowed', 'warn'];
+    else if (st === 'need_ok') msg = ['gwOkFirst', 'warn'];
   } catch (e) {
     if (e && e.code === 'offline') msg = ['errOffline', 'warn'];
     // Wel gekoppeld, maar klaarzetten lukte niet: dat gaat bij de volgende synchronisatie vanzelf

@@ -141,7 +141,7 @@ async function unpaired() {
 export async function status() {
   const r = await cloud.rpc('watch_status');
   const seen = r && r.last_seen ? Date.parse(r.last_seen) || 0 : 0;
-  wSet({ allowed: !!(r && r.allowed), seen });
+  wSet({ seen });
   if (r && r.paired) {
     if (!watchOn()) await enduSet({ wOn: true });
     if (r.rev !== wState().rev) wSet({ rev: null, lib: null }); // de server heeft iets anders: straks opnieuw versturen
@@ -149,8 +149,9 @@ export async function status() {
   return r;
 }
 
-export async function pair(code) {
-  const r = await cloud.rpc('watch_confirm', { p_code: String(code || '') });
+// ok: toestemming dat het horloge trainingen en hartslag stuurt (1.34.0). Zonder toestemming koppelt de database niet.
+export async function pair(code, ok) {
+  const r = await cloud.rpc('watch_confirm', { p_code: String(code || ''), p_ok: !!ok });
   const state = r && r.state;
   if (state === 'paired') {
     await enduSet({ wOn: true });
