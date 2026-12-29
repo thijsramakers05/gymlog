@@ -16,8 +16,9 @@ import { t } from './i18n.js';
 
 const FAST = 2000;               // het andere toestel kijkt mee
 const SLOW = 10000;              // het andere toestel is er (nog) niet
-const LOOK = 20000;              // geen workout bezig: kijken of er op het horloge een loopt
-const RETRY = [3000, 6000, 12000];
+const LOOK = 5000;               // geen workout bezig: kijken of er op het horloge een loopt
+const WAIT = 8000;               // geen antwoord: afbreken en opnieuw vragen (steeds iets langer, voor een trage verbinding)
+const RETRY = [1000, 4000, 8000];
 const ENDS = 'gymbie-live-ends'; // afgerond of weggegooid, nog door te geven aan de server
 const TOGETHER_MS = 3 * 36e5;    // zelfde workout binnen 3 uur gestart: dezelfde training
 
@@ -260,13 +261,24 @@ let timer = null;
 let busy = false;
 let again = false;
 let fails = 0;
-let missing = false;   // de database kent samen trainen nog niet
+let flying = null;     // het verzoek van de ronde die nu loopt: { at, ctl }
+let dropped = false;   // zelf afgebroken omdat je terugkwam in de app: niet als storing tellen
 
 export const liveOffer = () => (S.active ? null : offer);
 export const liveLag = () => lag;
 export const liveInfo = (w = S.active) => (live(w) ? { met: !!w.lv.met, present, online } : null);
-const ready = () => watchOn() && cloud.loggedIn() && !missing;
-const rpc = (p) => cloud.rpc('watch_live_me', { p });
+const ready = () => watchOn() && cloud.loggedIn();
+const rpc = (p, opts = { ms: 2 * WAIT }) => cloud.rpc('watch_live_me', { p }, opts);
+// Vragen vanuit een ronde: af te breken als je terugkomt in de app
+async function ask(p) {
+  const f = { at: Date.now(), ctl: new AbortController() };
+  flying = f;
+  try {
+    return await rpc(p, { ms: WAIT * (1 + Math.min(fails, 2)), signal: f.ctl.signal });
+  } finally {
+    if (flying === f) flying = null;
+  }
+}
 
 function setOffer(o) {
   if ((offer && offer.l) === (o && o.l)) { offer = o; return; }
@@ -288,45 +300,52 @@ export function liveSoon(ms = 0) {
   timer = setTimeout(step, ms);
 }
 
+// Er staat altijd een volgende ronde klaar, wat er ook gebeurt. Alleen zonder horloge of account stopt het (zie wake).
 async function step() {
   timer = null;
   if (busy) { again = true; return; }
   if (!ready()) { setOffer(null); return; }
-  if (document.visibilityState === 'hidden' && !ends().length && !(live(S.active) && dirtyKeys(S.active.lv).length)) return;
+  if (document.visibilityState === 'hidden' && !ends().length && !(live(S.active) && dirtyKeys(S.active.lv).length)) {
+    liveSoon(LOOK); // app niet in beeld: niets vragen, wel klaarstaan
+    return;
+  }
   busy = true;
   again = false;
-  let next = null;
+  dropped = false;
+  let next = LOOK;
   try {
     next = await round();
     fails = 0;
   } catch (e) {
     if (e && e.code === 'offline') {
-      setPresence(false, false);
-      next = RETRY[Math.min(fails++, 2)];
-    } else if (e && (e.status === 404 || e.code === 'PGRST202')) missing = true;
-    else {
+      if (dropped) next = 0;
+      else {
+        setPresence(false, false);
+        next = RETRY[Math.min(fails++, 2)];
+      }
+    } else {
       console.warn('samen trainen', e);
-      next = RETRY[2] * 2;
+      next = 20000;
     }
   }
   busy = false;
   if (again) next = 0;
-  if (next != null && timer == null) liveSoon(next);
+  if (timer == null) liveSoon(next);
 }
 
 async function round() {
   // Eerst wat hier is afgerond of weggegooid
   for (const e of ends()) {
-    if (Date.now() - e.at < 12 * 36e5) await rpc({ l: e.l, c: 1e12, k: e.k });
+    if (Date.now() - e.at < 12 * 36e5) await ask({ l: e.l, c: 1e12, k: e.k });
     setEnds(ends().filter((x) => x.l !== e.l));
   }
   const w = S.active;
   if (w && !w.lv) { attach(w); await persist('active'); }
   if (live(w)) return exchange(w);
-  if (w) return null; // apart gehouden
-  const r = await rpc({});
+  if (w) return LOOK; // apart gehouden: niets te vragen tot deze workout klaar is
+  const r = await ask({});
   if (S.active) return 0;
-  if (r.state !== 'paired') { setOffer(null); return null; }
+  if (r.state !== 'paired') { setOffer(null); return SLOW; } // misschien wordt het horloge net opnieuw gekoppeld
   setOffer(r.s === 'on' && r.w && !ends().some((x) => x.l === r.l) ? { l: r.l, w: r.w } : null);
   return LOOK;
 }
@@ -338,14 +357,14 @@ async function exchange(w) {
   const p = { l: lv.id, c: lv.c };
   if (!lv.begun) p.b = 1;
   if (batch.length) p.k = Object.fromEntries(batch.map((k) => [k, [lv.m[k][0], lv.m[k][1]]]));
-  const r = await rpc(p);
+  const r = await ask(p);
   if (S.active !== w || w.lv !== lv || lv.off) return 0;
   if (r.s === 'other') return meet(w, r);
   if (r.state !== 'paired' || r.s === 'none') { // ontkoppeld, of er is intussen een andere training begonnen: hier gewoon verder
     lv.off = 1;
     await persist('active');
     ui.state();
-    return null;
+    return LOOK;
   }
   lv.begun = 1;
   for (const [k, j] of sent) if (lv.m[k] && JSON.stringify([lv.m[k][0], lv.m[k][1]]) === j) lv.m[k][2] = 0;
@@ -374,9 +393,9 @@ async function meet(w, r) {
   if (how !== 'join') {
     w.lv.off = 1;
     await persist('active');
-    return null;
+    return LOOK;
   }
-  const all = await fetchAll(r.l);
+  const all = await fetchAll(r.l, ask);
   if (!all || S.active !== w) return 0;
   note(w);
   const own = w.lv.m;
@@ -397,11 +416,11 @@ async function meet(w, r) {
   return 0;
 }
 
-async function fetchAll(l) {
+async function fetchAll(l, get = rpc) {
   const m = {};
   let c = 0;
   for (let i = 0; i < 20; i++) {
-    const r = await rpc({ l, c });
+    const r = await get({ l, c });
     if (r.s !== 'on') return null;
     for (const k in r.k) m[k] = [r.k[k][0], r.k[k][1], 0];
     c = r.n;
@@ -433,7 +452,7 @@ export async function joinLive() {
 
 // Afgerond of weggegooid op dit toestel: ook doorgeven als er nu geen internet is
 export function endLive(w, { gone = false, end = Date.now() } = {}) {
-  if (!live(w) || !w.lv.begun) return;
+  if (!live(w) || !w.lv.begun) { liveSoon(500); return; } // niets door te geven, wel meteen weer kijken
   note(w);
   const { m, id } = w.lv;
   const k = Object.fromEntries(dirtyKeys(w.lv).map((x) => [x, [m[x][0], m[x][1]]]));
@@ -462,8 +481,16 @@ export function initLive() {
     if (!ready()) return;
     if (!S.active.lv || note(S.active)) { if (busy) again = true; else liveSoon(120); } // net gestart, of iets veranderd
   });
-  document.addEventListener('visibilitychange', () => liveSoon(document.visibilityState === 'visible' ? 0 : 1));
-  window.addEventListener('online', () => liveSoon(300));
+  // Terug in de app, of een andere verbinding: niet wachten op een verzoek dat misschien is blijven hangen
+  const fresh = (ms) => {
+    if (flying && Date.now() - flying.at > 1500) { dropped = true; flying.ctl.abort(); }
+    liveSoon(ms);
+  };
+  const back = () => { if (document.visibilityState === 'visible') fresh(0); else liveSoon(1); };
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('pageshow', back); // de iPhone geeft niet altijd alle drie door
+  window.addEventListener('focus', back);
+  window.addEventListener('online', () => fresh(300));
   const wake = () => { if (timer == null && !busy) liveSoon(0); };
   cloud.onSynced(wake);
   cloud.onStatus(() => { if (cloud.loggedIn()) wake(); else setOffer(null); });

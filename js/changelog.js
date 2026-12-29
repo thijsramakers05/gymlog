@@ -4,9 +4,18 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.34.0';
+export const VERSION = '1.34.1';
 
 export const CHANGES = [
+  {
+    v: '1.34.1',
+    date: '2026-12-29',
+    only: 'watch',
+    items: [
+      ['Start je een workout op je horloge, dan ziet je telefoon dat nu binnen een paar tellen.', 'Start a workout on your watch and your phone now notices within a few seconds.'],
+      ['Viel de verbinding even weg, dan stopte je telefoon soms met kijken tot je Gymbie opnieuw opende. Dat gaat nu vanzelf weer verder.', 'If the connection dropped, your phone sometimes stopped looking until you reopened Gymbie. It now carries on by itself.'],
+    ],
+  },
   {
     v: '1.34.0',
     date: '2026-12-29',

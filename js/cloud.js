@@ -37,7 +37,12 @@ class ApiError extends Error {
   constructor(msg, statusCode, code) { super(msg); this.status = statusCode; this.code = code; }
 }
 
-async function call(path, { method = 'GET', body, headers = {}, token, raw = false } = {}) {
+// Een verzoek zonder antwoord (verbinding halverwege weggevallen) breken we af. Anders blijft alles wat erop wacht
+// voor altijd staan, tot je de app opnieuw opent. ms = hoe lang we wachten, signal = eerder afbreken kan ook.
+const WAIT = 90000;
+const WAIT_FILE = 240000; // foto's
+
+async function call(path, { method = 'GET', body, headers = {}, token, blob = false, ms, signal } = {}) {
   const h = { apikey: SUPA_KEY, ...headers };
   if (token) h.Authorization = 'Bearer ' + token;
   let payload = body;
@@ -45,20 +50,34 @@ async function call(path, { method = 'GET', body, headers = {}, token, raw = fal
     h['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
-  let res;
+  const ctl = new AbortController();
+  const offline = () => { throw new ApiError('offline', 0, 'offline'); };
+  let clock;
+  const stop = new Promise((_, no) => {
+    const halt = () => { ctl.abort(); no(new ApiError('offline', 0, 'offline')); };
+    clock = setTimeout(halt, ms || (blob || body instanceof Blob ? WAIT_FILE : WAIT));
+    if (signal) { if (signal.aborted) halt(); else signal.addEventListener('abort', halt, { once: true }); }
+  });
+  const run = async () => {
+    const res = await fetch(SUPA_URL + path, { method, headers: h, body: payload, cache: 'no-store', signal: ctl.signal }).catch(offline);
+    return answer(res, blob, offline);
+  };
   try {
-    res = await fetch(SUPA_URL + path, { method, headers: h, body: payload, cache: 'no-store' });
-  } catch (e) {
-    throw new ApiError('offline', 0, 'offline');
+    return await Promise.race([run(), stop]);
+  } finally {
+    clearTimeout(clock);
   }
+}
+
+async function answer(res, blob, offline) {
   if (!res.ok) {
     let j = null;
     try { j = await res.json(); } catch (e) { /* geen json */ }
     const msg = (j && (j.msg || j.message || j.error_description || j.error)) || 'HTTP ' + res.status;
     throw new ApiError(msg, res.status, (j && (j.error_code || j.code || (typeof j.error === 'string' ? j.error : null))) || null);
   }
-  if (raw) return res;
-  const txt = await res.text();
+  if (blob) return res.blob().catch(offline);
+  const txt = await res.text().catch(offline);
   return txt ? JSON.parse(txt) : null;
 }
 
@@ -79,7 +98,7 @@ function refresh() {
   if (!refreshing) {
     refreshing = (async () => {
       try {
-        const j = await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: auth.refresh_token } });
+        const j = await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: auth.refresh_token }, ms: 20000 });
         await setAuth(sessionFrom(j));
       } catch (e) {
         if (e.status >= 400 && e.status < 500) {
@@ -118,11 +137,8 @@ async function api(path, opts = {}) {
 // ---------- Bouwstenen voor andere modules (vrienden) ----------
 export const myId = () => (auth ? auth.user.id : null);
 export const rest = (path, opts) => api(path, opts);
-export const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: args });
-export async function storageBlob(path) {
-  const res = await api('/storage/v1/object/authenticated/photos/' + path, { raw: true });
-  return res.blob();
-}
+export const rpc = (name, args = {}, opts = {}) => api('/rest/v1/rpc/' + name, { ms: 45000, ...opts, method: 'POST', body: args });
+export const storageBlob = (path) => api('/storage/v1/object/authenticated/photos/' + path, { blob: true });
 export const photoPathFor = (userId, key) => `${userId}/${key.replace(/\|/g, '__')}.jpg`;
 
 // ---------- Inloggen ----------
@@ -280,8 +296,7 @@ const photoPath = (key) => `${auth.user.id}/${key.replace(/\|/g, '__')}.jpg`;
 
 async function downloadPhoto(key) {
   try {
-    const res = await api('/storage/v1/object/authenticated/photos/' + photoPath(key), { raw: true });
-    return await res.blob();
+    return await api('/storage/v1/object/authenticated/photos/' + photoPath(key), { blob: true });
   } catch (e) {
     if (e.status === 404 || e.status === 400) return null;
     throw e;
