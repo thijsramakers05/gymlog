@@ -1029,6 +1029,10 @@ const D = {
   stationSettingsHint: ['Standen, extra gewicht en stap gelden voor dit kabelstation. De notitie geldt voor de oefening.', 'Settings, extra weight and step apply to this cable station. The note applies to the exercise.'],
   // Kleuren (1.14.0)
   thColors: ['Kleuren', 'Colours'],
+  thStyle: ['Stijl', 'Style'],
+  thGlass: ['Glas', 'Glass'],
+  thClassic: ['Klassiek', 'Classic'],
+  thStyleHint: ['Klassiek is Gymbie zonder doorschijnend glas. Kies dat als je het rustiger wilt, of als scrollen niet soepel gaat.', 'Classic is Gymbie without see-through glass. Pick it if you want things calmer, or if scrolling isn’t smooth.'],
   thMode: ['Weergave', 'Appearance'],
   thAuto: ['Automatisch', 'Automatic'],
   thLight: ['Licht', 'Light'],

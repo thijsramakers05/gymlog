@@ -693,7 +693,7 @@ body.has-active .sticky-foot { bottom: calc(var(--tab-h) + var(--safe-b) + 66px)
 .as-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .as-label small { font-size: 13px; color: var(--text-2); }
 .as-check { color: var(--accent); }
-.as-cancel { margin-top: 10px; height: 60px; border-radius: 14px; background: var(--surface-2); font-weight: 700; font-size: 17px; color: var(--accent-text); }
+.as-cancel { width: 100%; margin-top: 10px; height: 60px; border-radius: 14px; background: var(--surface-2); font-weight: 700; font-size: 17px; color: var(--accent-text); }
 .picker .sheet-body { display: flex; flex-direction: column; min-height: 100%; }
 .pk-head { position: sticky; top: -6px; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 4px 0 10px; background: var(--sheet); }
 .pk-head b { font-size: 17px; }
@@ -1693,3 +1693,125 @@ button.stat.lk { position: relative; text-align: left; }
 .rou-val .ic, .hint > .ic.xs { color: var(--accent-text); }
 .rou-up p { margin: 6px 0 10px; line-height: 1.45; font-size: 14.5px; color: var(--text-2); }
 .rou-up .g-btn { margin-top: 12px; }
+
+/* ---------- Glasstijl (1.36.0) ----------
+   Staat op :root[data-glass] (js/theme.js). Standaard aan; uit met Profiel › Instellingen › Kleuren › Klassiek.
+   Klassiek gebruikt alleen de regels hierboven, dus zet daar geen glas in.
+   Echte vervaging (backdrop-filter) zit alleen op wat zweeft. Kaarten zijn doorschijnend zonder vervaging: de
+   achtergrond is al zacht, en zo blijft scrollen licht. :where() houdt regels zo zwak dat uitzonderingen hierboven
+   (bv. .chip-wrap .fchip) blijven winnen. Drie keer [data-glass]: sterker dan een donker palet. */
+:root[data-glass] { --g-1: #5c78ff; --g-2: #ff5ca0; }
+:root[data-glass][data-pal="nacht"] { --g-1: #4f7cff; --g-2: #a06bff; }
+:root[data-glass][data-pal="zon"] { --g-1: #a45cff; --g-2: #ffa24d; }
+:root[data-glass][data-pal="oceaan"] { --g-1: #3f8cff; --g-2: #57d38c; }
+:root[data-glass][data-pal="bos"] { --g-1: #22b8a6; --g-2: #d8c23a; }
+:root[data-glass][data-pal="framboos"] { --g-1: #8a6bff; --g-2: #ff9a5c; }
+:root[data-glass][data-glass][data-glass] {
+  --radius: 22px;
+  --tab-h: calc(62px + max(12px, var(--safe-b) - 12px) - var(--safe-b)); /* bovenkant van de zwevende balk */
+  --surface-2: color-mix(in srgb, var(--text) 6%, transparent);
+  --surface-3: color-mix(in srgb, var(--text) 11%, transparent);
+  --g-pa: 28%;
+  --g-pb: 21%;
+  --g-fill: color-mix(in srgb, var(--surface) 60%, transparent);
+  --g-bar: color-mix(in srgb, var(--surface) 56%, transparent);
+  --g-pane: color-mix(in srgb, var(--sheet) 76%, transparent);
+  --g-edge: rgba(255, 255, 255, 0.85);
+  --g-edge-2: rgba(255, 255, 255, 0.35);
+  --g-line: rgba(20, 20, 40, 0.07);
+  --shadow: inset 0 1px 0.5px var(--g-edge), inset 0 -0.5px 0.5px var(--g-edge-2), 0 0 0 0.5px var(--g-line), 0 8px 24px rgba(40, 30, 60, 0.07);
+  --g-float: inset 0 1px 1px var(--g-edge), inset 0 -1px 1px var(--g-edge-2), 0 0 0 0.5px var(--g-line), 0 10px 34px rgba(30, 20, 50, 0.18);
+}
+:root[data-glass][data-glass][data-glass][data-dark] {
+  --g-pa: 34%;
+  --g-pb: 26%;
+  --g-fill: rgba(255, 255, 255, 0.075);
+  --g-bar: color-mix(in srgb, var(--sheet) 62%, transparent);
+  --g-edge: rgba(255, 255, 255, 0.22);
+  --g-edge-2: rgba(255, 255, 255, 0.06);
+  --g-line: rgba(255, 255, 255, 0.08);
+  --shadow: inset 0 1px 0.5px var(--g-edge), inset 0 -0.5px 0.5px var(--g-edge-2), 0 0 0 0.5px var(--g-line), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --g-float: inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -1px 1px var(--g-edge-2), 0 0 0 0.5px var(--g-line), 0 10px 34px rgba(0, 0, 0, 0.5);
+}
+/* Kleurvlekken achter alles, op een eigen vaste laag */
+[data-glass] body { background: transparent; }
+[data-glass] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+  background:
+    radial-gradient(72% 46% at 100% 0%, color-mix(in srgb, var(--accent) var(--g-pa), transparent), transparent 74%),
+    radial-gradient(70% 46% at -6% 36%, color-mix(in srgb, var(--g-1) var(--g-pb), transparent), transparent 74%),
+    radial-gradient(78% 48% at 104% 82%, color-mix(in srgb, var(--g-2) var(--g-pb), transparent), transparent 74%),
+    radial-gradient(60% 34% at 0% 104%, color-mix(in srgb, var(--accent) var(--g-pa), transparent), transparent 76%);
+}
+/* Kaarten */
+:where([data-glass]) :is(.card, .ex-card, .stat, .list-card, .rec, .sum-link, .head-pill, .fchip, .th-tile, .en-dist) { background: var(--g-fill); }
+:where([data-glass]) .legal section { background: var(--g-fill); border-radius: var(--radius); box-shadow: var(--shadow); }
+:where([data-glass]) .btn.secondary { background: var(--g-fill); }
+[data-glass] .scan-bottom .btn { background: rgba(255, 255, 255, 0.92); } /* op het camerabeeld: net als klassiek */
+:where([data-glass]) .mm-card { background: var(--surface-2); }
+:where([data-glass]) .en-sess.hero { background: linear-gradient(180deg, var(--sp-soft) 0, transparent 220px), var(--g-fill); }
+:where([data-glass]) .ro-row { background: transparent; }
+/* Knoppen en velden */
+[data-glass] .btn { border-radius: 999px; transition: transform 0.15s; }
+[data-glass] .btn:active { transform: scale(0.97); }
+[data-glass] :is(.btn.primary, .active-bar, .set-row.done .chk, .sum-badge, .cmt-send, .upd-go) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent) 50%, color-mix(in srgb, var(--accent) 93%, #000));
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -1px 1px rgba(255, 255, 255, 0.16), 0 5px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+[data-glass] :is(.seg, .seg button, .seg-mini, .seg-mini span, .search, .upd-go) { border-radius: 999px; }
+[data-glass] :is(.seg button.on, .seg-mini span.on) { background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: inset 0 1px 0.5px var(--g-edge), 0 1px 5px rgba(0, 0, 0, 0.12); }
+[data-glass][data-dark] :is(.seg button.on, .seg-mini span.on) { background: rgba(255, 255, 255, 0.16); }
+[data-glass] :is(.in, .set-type, .chk, .add-set, .stepper button, .set-chip, .mini-step button, .field input, .field textarea, .field select, .bw-add input, .mf-row input, .at-input, .dlg-input, .cd-dur label, .cd-unit, .cd-pace, .cd-feel button, .rt-step .icon-btn, .wheel-band, .fd-opt, .swipe, .set-row, .pd) { border-radius: 14px; }
+[data-glass] .swipe-del { border-radius: 0 14px 14px 0; }
+[data-glass] :is(.as-list, .pick-list, .ro-list, .as-cancel) { border-radius: 22px; }
+/* Setregel: doorschijnend, behalve terwijl de prullenbak eronder zit */
+:where([data-glass]) .swipe .set-row { background: transparent; }
+:where([data-glass]) .swipe .set-row.done { background: var(--accent-soft); }
+[data-glass] :is(.swipe.moving, .swipe.open) .set-row { background: var(--sheet); }
+[data-glass] :is(.swipe.moving, .swipe.open) .set-row.done { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--sheet); }
+/* Zwevend: matglas */
+/* Losse klassen en samengestelde apart: :is() neemt voor de hele rij de zwaarste over */
+[data-glass] :is(.tabbar, .rest-bar, .upd-bar, .toast, .chart-tip, .sheet, .dlg, .nav-back),
+[data-glass] :is(.nav, .wo-head) .icon-btn,
+[data-glass] .sticky-foot .btn.secondary {
+  background: var(--g-bar); box-shadow: var(--g-float);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+}
+[data-glass] .tabbar {
+  left: 14px; right: 14px; bottom: max(12px, var(--safe-b) - 12px); max-width: 520px; margin: 0 auto;
+  height: 62px; padding: 5px; border: 0; border-radius: 31px;
+}
+[data-glass] .tab { max-width: none; border-radius: 26px; color: var(--text-2); transition: transform 0.15s; }
+[data-glass] .tab:active { transform: scale(0.94); }
+[data-glass] .tab.on { color: var(--accent-text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+[data-glass] :is(.active-bar, .rest-bar, .upd-bar) { left: 14px; right: 14px; max-width: 520px; border-radius: 31px; }
+[data-glass] .active-bar { padding: 0 18px; }
+[data-glass] .upd-bar { border: 0; padding: 8px 8px 8px 18px; }
+[data-glass] .rb-btn { border-radius: 20px; }
+[data-glass] .toast { background: var(--g-pane); color: var(--text); }
+[data-glass] :is(.toast .ic, .toast-act) { color: var(--accent-text); }
+[data-glass] .chart-tip { background: var(--g-pane); border-radius: 14px; }
+/* Bovenbalk: loopt vanzelf over in de pagina, tekst eronder vervaagt */
+[data-glass] :is(.nav, .wo-head) { background: none; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass] :is(.nav, .wo-head)::before {
+  content: ""; position: absolute; inset: 0 0 -16px; z-index: -1; pointer-events: none;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 56%, transparent) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent);
+}
+[data-glass] .nav-back { height: 40px; margin-left: 6px; padding: 0 14px 0 6px; border-radius: 20px; }
+[data-glass] :is(.nav, .wo-head) .icon-btn { width: 40px; height: 40px; border-radius: 50%; }
+[data-glass] .nav-r { margin-right: 6px; }
+/* Vellen en dialogen */
+[data-glass] .sheet { left: 8px; right: 8px; bottom: calc(var(--kb) + 8px); background: var(--g-pane); border-radius: 34px; animation-name: up-g; }
+[data-glass] .sheet-wrap.closing .sheet { animation-name: down-g; }
+[data-glass] .sheet.full { left: 0; right: 0; bottom: var(--kb); background: var(--sheet); border-radius: 30px 30px 0 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass] .dlg { background: var(--g-pane); border-radius: 30px; }
+[data-glass] :is(.sheet-backdrop, .dlg-wrap) { background: rgba(0, 0, 0, 0.28); }
+[data-glass][data-dark] :is(.sheet-backdrop, .dlg-wrap) { background: rgba(0, 0, 0, 0.5); }
+@keyframes up-g { from { transform: translateY(calc(100% + 12px)); } }
+@keyframes down-g { to { transform: translateY(calc(100% + 12px)); } }
+/* Wie op zijn toestel minder doorzichtigheid wil, krijgt dichte balken en vellen */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass][data-glass][data-glass], :root[data-glass][data-glass][data-glass][data-dark] { --g-bar: var(--sheet); --g-pane: var(--sheet); }
+}

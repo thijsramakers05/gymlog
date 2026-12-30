@@ -4,9 +4,17 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.35.0';
+export const VERSION = '1.36.0';
 
 export const CHANGES = [
+  {
+    v: '1.36.0',
+    date: '2026-12-30',
+    items: [
+      ['Nieuw: Gymbie is nu van glas. Liever zoals het was? Kies Klassiek bij Profiel › Instellingen › Kleuren.', 'New: Gymbie is now made of glass. Prefer how it was? Pick Classic under Profile › Settings › Colours.'],
+      ['Werkt met al je kleuren, licht en donker. Je keuze geldt op al je toestellen.', 'Works with all your colours, light and dark. Your choice applies on all your devices.'],
+    ],
+  },
   {
     v: '1.35.0',
     date: '2026-12-30',

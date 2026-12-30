@@ -1,10 +1,13 @@
-// Kleuren (1.14.0): weergave (automatisch/licht/donker) en kleurenpalet.
-// Bron van waarheid: S.settings.theme = { mode, pal } (gesynct via prefs).
+// Kleuren (1.14.0): weergave (automatisch/licht/donker) en kleurenpalet. Sinds 1.36.0 ook de stijl: glas of klassiek.
+// Bron van waarheid: S.settings.theme = { mode, pal, style } (gesynct via prefs).
 // Kopie in localStorage zodat index.html de kleuren al vóór het eerste beeld goed zet (geen flits).
 import { S, persist } from './store.js';
 
 const CACHE = 'gymbie-theme';
 export const MODES = ['auto', 'light', 'dark'];
+export const STYLES = ['glass', 'classic']; // de eerste is de standaard (ook voor wie nog nooit koos)
+// Oudere telefoons (iOS vóór 16.2) kennen color-mix niet: daar altijd klassiek. Zelfde test in index.html.
+export const glassOK = !!(window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red 50%, blue)'));
 // Swatches voor het Kleuren-scherm: [achtergrond, kaart, accent] in licht en donker (gelijk aan css/app.css)
 export const PALETTES = [
   { id: 'gymbie', l: ['#f2f2f7', '#ffffff', '#f26b0f'], d: ['#000000', '#141416', '#ff7a1a'] },
@@ -18,6 +21,7 @@ export const PALETTES = [
 const valid = (th) => ({
   mode: th && MODES.includes(th.mode) ? th.mode : 'auto',
   pal: th && PALETTES.some((p) => p.id === th.pal) ? th.pal : 'gymbie',
+  style: th && STYLES.includes(th.style) ? th.style : 'glass',
 });
 export const theme = () => valid(S.settings && S.settings.theme);
 
@@ -25,16 +29,17 @@ const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null
 export const isDark = (th = theme()) => th.mode === 'dark' || (th.mode === 'auto' && !!(mq && mq.matches));
 
 let applied = '';
-// Zet data-dark / data-pal op <html> en de kleur van de statusbalk. Goedkoop: doet niets als er niets veranderde.
+// Zet data-dark / data-pal / data-glass op <html> en de kleur van de statusbalk. Goedkoop: doet niets als er niets veranderde.
 export function applyTheme(force) {
   const th = theme();
   const dark = isDark(th);
-  const key = th.pal + (dark ? ':d' : ':l');
+  const key = th.pal + (dark ? ':d:' : ':l:') + th.style;
   if (key === applied && !force) return;
   applied = key;
   const root = document.documentElement;
   if (dark) root.setAttribute('data-dark', ''); else root.removeAttribute('data-dark');
   if (th.pal === 'gymbie') root.removeAttribute('data-pal'); else root.setAttribute('data-pal', th.pal);
+  if (glassOK && th.style === 'glass') root.setAttribute('data-glass', ''); else root.removeAttribute('data-glass');
   const pal = PALETTES.find((p) => p.id === th.pal);
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }

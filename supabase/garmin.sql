@@ -198,6 +198,12 @@ begin
       where jsonb_typeof(e.v) = 'object';
   end if;
 
+  -- Thuisbasis (ander dashboard, zelfde Supabase): geef het dagoverzicht door voor slaap en stappen. tb_garmin bewaart
+  -- alleen iets voor wie een Thuisbasis heeft. Gaat daar iets mis of bestaat hij niet, dan merkt Gymbie daar niets van.
+  if k = 'daily' then
+    begin perform public.tb_garmin(who, src); exception when others then null; end;
+  end if;
+
   insert into public.garmin_inbox (user_id, kind, payload) values (who, k, slim);
   update public.garmin_codes g set last_drop = now(), last_kind = k where g.user_id = who;
 
