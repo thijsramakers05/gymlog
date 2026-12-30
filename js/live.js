@@ -11,7 +11,7 @@
 // Dit bestand bevat geen schermen; die staan in views/live.js (via bindLive).
 import { S, persist, onActive } from './store.js';
 import * as cloud from './cloud.js';
-import { exById, exName, gymName, gymById, restFor, stepFor, eqOf, itemCable, resolveEx, SET_TYPES } from './logic.js';
+import { exById, exName, gymName, gymById, restFor, stepFor, eqOf, itemCable, resolveEx, SET_TYPES, cardioItem } from './logic.js';
 import { t } from './i18n.js';
 
 const FAST = 2000;               // het andere toestel kijkt mee
@@ -81,8 +81,10 @@ function place(ids, known) {
   });
 }
 
+// Cardio (1.35.0) kent het horloge niet: die oefeningen gaan niet mee en staan alleen op de telefoon
 function mapOf(w) {
   const { m, snap, by } = w.lv;
+  const items = w.items.filter((it) => !cardioItem(it));
   const old = (k, f) => (m[k] && m[k][1] ? f(m[k][1]) : null);
   const n = clean(w.name, 40) || 'Workout';
   const out = {
@@ -91,8 +93,8 @@ function mapOf(w) {
       ...(w.name && w.name !== n ? { f: String(w.name).slice(0, 80) } : {}),
     },
   };
-  const ps = place(w.items.map((it) => it.id), (id) => old('x:' + id, (v) => v.p));
-  w.items.forEach((it, i) => {
+  const ps = place(items.map((it) => it.id), (id) => old('x:' + id, (v) => v.p));
+  items.forEach((it, i) => {
     out['x:' + it.id] = {
       p: ps[i], ...exVal(it, w.gymId),
       ...(it.tplItemId ? { i: it.tplItemId } : {}),
@@ -148,6 +150,18 @@ function attach(w) {
   }
 }
 
+// Cardio terug op zijn plek: achter de oefening waar hij achter stond, of de eerste daarboven die er nog is
+function withCardio(old, cardio, list) {
+  const out = list.slice();
+  old.forEach((it, i) => {
+    if (!cardio.has(it) || out.includes(it)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0 && !at; j--) at = out.indexOf(old[j]) + 1;
+    out.splice(at, 0, it);
+  });
+  return out;
+}
+
 // ---------- Vakjes → S.active ----------
 // Bestaande oefeningen en sets blijven dezelfde objecten, met alles wat alleen op de telefoon staat (notities, records)
 function rebuild(w) {
@@ -170,6 +184,8 @@ function rebuild(w) {
   const oldSets = new Map(w.items.flatMap((x) => x.sets.map((s) => [s.id, s])));
   const shape = (list) => list.map((x) => x.id + ':' + x.sets.map((s) => s.id).join()).join('|');
   const before = shape(w.items);
+  const oldList = w.items;
+  const cardio = new Set(oldList.filter(cardioItem));
   const byItem = {};
   const list = [];
   for (const k in m) {
@@ -208,6 +224,7 @@ function rebuild(w) {
     });
     return it;
   });
+  w.items = withCardio(oldList, cardio, w.items);
   res.order = shape(w.items) !== before;
   res.done.sort((a, b) => a.at - b.at);
   // Rusttimer
@@ -410,9 +427,12 @@ async function meet(w, r) {
   for (const k of need) if (!(m[k] && m[k][1]) && own[k] && own[k][1]) m[k] = [nowS(), own[k][1], 1];
   w.id = r.l;
   Object.assign(w.lv, { id: r.l, c: all.c, m, begun: 1, met: 1 });
+  // Een andere workout dan je hier startte: cardio uit de oude alleen houden als je die al deed
+  const fresh = (H.i || null) !== (w.templateId || null);
+  if (fresh) w.items = w.items.filter((it) => !cardioItem(it) || it.sets.some((s) => s.done));
   const res = rebuild(w);
   await persist('active');
-  ui.changed(res, w, { joined: true });
+  ui.changed(res, w, { joined: true, fresh });
   return 0;
 }
 

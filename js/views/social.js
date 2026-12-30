@@ -3,8 +3,8 @@
 import { S } from '../store.js';
 import { A, IN, registerView, render, go, route } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, fmtSet, fmtBig, fmtDurShort, fmtTime, relDay, normName } from '../util.js';
-import { exName, exById, setLabel, isWork } from '../logic.js';
+import { esc, icon, fmtSet, fmtNum, fmtBig, fmtDurShort, fmtTime, relDay, normName } from '../util.js';
+import { exName, exById, nameOf, setLabel, isWork, cardioSum } from '../logic.js';
 import { navBar } from './shared.js';
 import { actionSheet, confirmDialog, choose, toast, openSheet, closeSheet } from '../ui.js';
 import * as cloud from '../cloud.js';
@@ -510,7 +510,7 @@ function sessionFor(owner, sid) {
 function nameFor(d, exId) {
   if (!d) return exName(exId);
   const e = (d.ex && d.ex.get(exId)) || exById(exId);
-  return e ? e.name : '?';
+  return e ? nameOf(e) : '?';
 }
 function plainStats(s) {
   let sets = 0; let vol = 0; let prs = 0;
@@ -556,6 +556,9 @@ registerView('duo', (o1, s1, o2, s2) => {
     const r = rows.find((x) => x.key === key && x.a && !x.b);
     if (r) r.b = it; else rows.push({ key, name, a: null, b: it });
   });
+  const cardio = got.map((g) => cardioSum(g.s.items));
+  const cTime = (c) => (c.sec ? fmtDurShort(c.sec * 1000) : '–');
+  const cKm = (c) => (c.km ? fmtNum(Math.round(c.km * 10) / 10) : '–');
   const statRow = (label, a, b) => `<div class="duo-stat"><span>${a}</span><small>${label}</small><span>${b}</span></div>`;
   return `${navBar({ title: t('duoTitle') })}
     <div class="duo-head">
@@ -568,6 +571,8 @@ registerView('duo', (o1, s1, o2, s2) => {
       ${statRow('sets', st[0].sets, st[1].sets)}
       ${statRow('kg ' + t('volume'), fmtBig(st[0].vol), fmtBig(st[1].vol))}
       ${statRow("PR's", st[0].prs, st[1].prs)}
+      ${cardio[0].sec || cardio[1].sec ? statRow(t('m_cardio'), cTime(cardio[0]), cTime(cardio[1])) : ''}
+      ${cardio[0].km || cardio[1].km ? statRow('km ' + t('m_cardio').toLowerCase(), cKm(cardio[0]), cKm(cardio[1])) : ''}
     </div>
     ${rows.map((r) => `<div class="card duo-ex"><div class="duo-name">${esc(r.name)}</div><div class="duo-cols"><div>${setsHTML(r.a)}</div><div>${setsHTML(r.b)}</div></div></div>`).join('')}`;
 }, { tab: 'friends' });

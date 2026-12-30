@@ -2,14 +2,15 @@
 import { S, persist, putSession, saveActiveSoon, flushActive } from '../store.js';
 import { A, IN, registerView, render, go, route } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, uid, fmtNum, fmtSet, parseNum, fmtDur, fmtRest, fmtDate, relDay } from '../util.js';
+import { esc, icon, uid, fmtNum, fmtSet, parseNum, parseMin, fmtDur, fmtRest, fmtDate, relDay } from '../util.js';
 import {
   exById, exName, gymName, getMeta, restFor, stepFor, lastFor, records, effKg, e1rm, isWork,
   setLabel, resolveEx, snapshotMeta, SET_TYPES, stationsOf, stationName, lastStation, gymById, itemStation,
   eqOf, defEquip, matchItem, itemCable, lastEquip, exNote, setExNote, itemVol, bestSessionVol,
+  isCardioEx, cardioItem, blockKeys, fitSets, cardioSum, cardioTxt,
 } from '../logic.js';
 import { actionSheet, choose, confirmDialog, promptText, toast } from '../ui.js';
-import { openPicker, openMetaEditor, pickGym, pickRest, metaChips, pickEquip, equipLabel } from './shared.js';
+import { openPicker, openMetaEditor, pickGym, pickRest, metaChips, pickEquip, equipLabel, nSetsTxt } from './shared.js';
 import { showSummary, prText, volText } from './summary.js';
 import { exThumb } from '../visual.js';
 import { syncTimers } from '../push.js';
@@ -22,9 +23,20 @@ import { endLive, tidyIds } from '../live.js';
 const W = () => S.active;
 
 // ---------- Workout starten ----------
-function fillSets(base, ps) {
-  return base.map((b, i) => {
+// Cardio (1.35.0): wat er in een blok staat, gevuld met het blok van de vorige keer
+const blockVals = (exId, p) => Object.fromEntries(blockKeys(exId).map((k) => [k, p && p[k] != null ? p[k] : null]));
+const newBlock = (exId, p) => ({ id: uid(), type: 'c', kg: null, reps: null, plus: 0, target: null, done: false, note: '', ...blockVals(exId, p) });
+// Wisselen van oefening: evenveel sets, behalve tussen kracht en cardio
+const fitsEx = (exId, list) => !!(list && list.length) && list.some((s) => s.type === 'c') === isCardioEx(exId);
+const setsFor = (exId, cur, ps, ti) => (fitsEx(exId, cur)
+  ? cur.map((s) => ({ type: s.type, target: s.target }))
+  : ti && fitsEx(exId, ti.sets) ? ti.sets // terug naar de soort oefening uit het schema
+    : ps.length ? ps.map((s) => ({ type: s.type })) : [{ type: 'n' }, { type: 'n' }]);
+
+function fillSets(exId, base, ps) {
+  return fitSets(exId, base).map((b, i) => {
     const p = ps[i];
+    if (b.type === 'c') return newBlock(exId, p);
     const target = b.reps != null ? b.reps : (b.target != null ? b.target : null);
     return {
       id: uid(),
@@ -61,7 +73,8 @@ export function makeItem(exId, gymId, tplSets, ti) {
   const station = startStation(exId, gymId, equip);
   const prev = lastFor(exId, gymId, true, undefined, station, eqOf(exId, { equip }));
   const ps = prev ? prev.item.sets : [];
-  const base = tplSets && tplSets.length ? tplSets : ps.length ? ps.map((s) => ({ type: s.type })) : [{ type: 'n' }, { type: 'n' }];
+  // Het schema telt, behalve als hier een andere soort oefening staat (cardio als alternatief in deze gym)
+  const base = fitsEx(exId, tplSets) ? tplSets : setsFor(exId, [], ps);
   return {
     id: ti ? ti.id : uid(),
     exerciseId: exId,
@@ -71,8 +84,22 @@ export function makeItem(exId, gymId, tplSets, ti) {
     equip,
     station,
     note: '',
-    sets: fillSets(base, ps),
+    sets: fillSets(exId, base, ps),
   };
+}
+
+// Meegedaan met een workout van het horloge: cardio uit het schema kent het horloge niet, dus die komt er hier bij
+export function addCardio(w) {
+  const tpl = S.templates.find((x) => x.id === w.templateId);
+  if (!tpl) return;
+  tpl.items.forEach((ti, n) => {
+    const exId = resolveEx(tpl, ti, w.gymId);
+    if (!isCardioEx(exId) || w.items.some((it) => it.tplItemId === ti.id)) return;
+    const before = tpl.items.slice(0, n).map((x) => x.id);
+    let at = 0;
+    w.items.forEach((it, i) => { if (before.includes(it.tplItemId)) at = i + 1; });
+    w.items.splice(at, 0, makeItem(exId, w.gymId, ti.sets, ti));
+  });
 }
 
 // Niet-afgevinkte sets opnieuw invullen met de vorige keer (bijv. na wisselen van kabelstation of materiaal)
@@ -81,7 +108,7 @@ function refill(it) {
   const prev = prevOf(it, w, false);
   const ps = prev ? prev.item.sets : [];
   it.sets = it.sets.map((s, i) => {
-    if (s.done) return s;
+    if (s.done || s.type === 'c') return s;
     const p = ps[i];
     return { ...s, kg: p && p.kg != null ? p.kg : null, reps: p && p.reps != null ? p.reps : (s.target != null ? s.target : null), plus: p ? p.plus || 0 : 0 };
   });
@@ -120,7 +147,20 @@ function progressText() {
   const w = W();
   let done = 0; let all = 0;
   w.items.forEach((it) => it.sets.forEach((s) => { all++; if (s.done) done++; }));
-  return t('setsProgress', { done, all });
+  return t(w.items.some(cardioItem) ? 'doneProgress' : 'setsProgress', { done, all });
+}
+
+// Invoervakken van een cardioblok: tijd, snelheid en helling, of tijd en stand
+const blockTxt = (k, v) => (v == null ? '' : fmtNum(k === 'sec' ? v / 60 : v));
+function blockCells(it, s, i, p) {
+  return blockKeys(it.exerciseId).map((k) => `<input class="in" data-in="woBlock" data-k="${k}" data-item="${it.id}" data-i="${i}" inputmode="decimal" value="${blockTxt(k, s[k])}" placeholder="${(p && blockTxt(k, p[k])) || '–'}" aria-label="${esc(t('bk_' + k))}" autocomplete="off">`).join('');
+}
+// Onder de blokken: samen, of bij één blok alleen de afstand (de tijd staat er dan al)
+function blockSum(it) {
+  const r = cardioSum(it);
+  if (it.sets.length > 1) return r.sec ? esc(t('blockTotal', { v: cardioTxt(r) })) : '';
+  const km = fmtNum(Math.round(r.km * 10) / 10);
+  return r.km >= 0.05 ? `${km} km` : '';
 }
 
 function rowHTML(it, s, i, p, showPlus) {
@@ -128,9 +168,9 @@ function rowHTML(it, s, i, p, showPlus) {
   return `<div class="swipe"><button class="swipe-del" data-a="swipeDel" data-item="${it.id}" data-i="${i}" aria-label="${t('deleteSet')}">${icon('trash')}<span>${t('delete')}</span></button>
   <div class="set-row ${s.done ? 'done' : ''}" data-row="${it.id}:${i}">
     <button class="set-type t-${s.type}" data-a="setMenu" data-item="${it.id}" data-i="${i}">${setLabel(it.sets, i)}</button>
-    <button class="prev" data-a="copyPrev" data-item="${it.id}" data-i="${i}" ${p ? '' : 'disabled'}>${esc(prevTxt)}</button>
+    ${s.type === 'c' ? blockCells(it, s, i, p) : `<button class="prev" data-a="copyPrev" data-item="${it.id}" data-i="${i}" ${p ? '' : 'disabled'}>${esc(prevTxt)}</button>
     <div class="kg-cell"><input class="in" data-in="woKg" data-item="${it.id}" data-i="${i}" inputmode="decimal" value="${fmtNum(s.kg)}" placeholder="${p && p.kg != null ? fmtNum(p.kg) : '–'}" autocomplete="off">${showPlus ? `<button class="plus-btn ${s.plus ? 'on' : ''}" data-a="cyclePlus" data-item="${it.id}" data-i="${i}" aria-label="+">${s.plus ? '+'.repeat(s.plus) : '+'}</button>` : ''}</div>
-    <input class="in" data-in="woReps" data-item="${it.id}" data-i="${i}" inputmode="numeric" pattern="[0-9]*" value="${s.reps != null ? s.reps : ''}" placeholder="${p && p.reps != null ? p.reps : '–'}" autocomplete="off">
+    <input class="in" data-in="woReps" data-item="${it.id}" data-i="${i}" inputmode="numeric" pattern="[0-9]*" value="${s.reps != null ? s.reps : ''}" placeholder="${p && p.reps != null ? p.reps : '–'}" autocomplete="off">`}
     <button class="chk ${s.pr ? 'pr' : ''}" data-a="toggleDone" data-item="${it.id}" data-i="${i}" aria-label="${t('done')}">${s.pr ? icon('trophy') : icon('check')}</button>
   </div></div>${s.note
     ? `<div class="set-note">${icon('note', 'xs')} ${esc(s.note)}</div>`
@@ -144,6 +184,7 @@ function cardHTML(it, ss) {
   const note = exNote(it.exerciseId, w.gymId, eq);
   const all = !!(w.prevAll && w.prevAll[it.id]);
   const cable = itemCable(it);
+  const cardio = cardioItem(it);
   const st = cable && !all ? it.station : null;
   const prev = prevOf(it, w, all);
   const ps = prev ? prev.item.sets : [];
@@ -153,14 +194,16 @@ function cardHTML(it, ss) {
     const otherGym = all && prev.session.gymId !== w.gymId ? ` · ${esc(gymName(prev.session.gymId))}` : '';
     const psn = all ? itemStation(prev.session.gymId, prev.item) : '';
     const prevSt = psn ? ` · ${esc(t('stationN', { name: psn }))}` : '';
-    prevLine = `${t('lastTime')}: ${esc(fmtDate(prev.session.start))} · ${esc(relDay(prev.session.start))}${otherGym}${prevSt}`;
+    const total = cardio ? cardioTxt(cardioSum(prev.item)) : '';
+    prevLine = total ? `${t('lastShort')}: ${esc(fmtDate(prev.session.start))} · ${esc(total)}${otherGym}`
+      : `${t('lastTime')}: ${esc(fmtDate(prev.session.start))} · ${esc(relDay(prev.session.start))}${otherGym}${prevSt}`;
   } else if (it.equip && eq !== defEquip(it.exerciseId)) prevLine = t(all ? 'neverWithEquip' : 'notWithEquip', { eq: equipLabel(eq).toLowerCase() });
   else prevLine = all ? t('neverDoneEx') : st ? t('notAtThisStation') : t('notAtThisGym');
   const equipBtn = it.equip ? `<button class="chip equip-chip on" data-a="pickEquip" data-item="${it.id}">${icon('dumbbell', 'xs')} ${esc(equipLabel(it.equip))}</button>` : '';
   const stationChip = cable
     ? `<button class="chip station-chip ${it.station ? 'on' : 'ghost'}" data-a="pickStation" data-item="${it.id}">${icon('cable', 'xs')} ${it.station ? esc(stationName(w.gymId, it.station)) : t('chooseStation')}</button>`
     : '';
-  const extra = `${equipBtn}${stationChip}<button class="chip ghost" data-a="editMeta" data-item="${it.id}">${icon('sliders', 'xs')} ${meta.fields.length ? t('edit') : t('addSettings')}</button>`;
+  const extra = cardio ? '' : `${equipBtn}${stationChip}<button class="chip ghost" data-a="editMeta" data-item="${it.id}">${icon('sliders', 'xs')} ${meta.fields.length ? t('edit') : t('addSettings')}</button>`;
   const noteLine = note
     ? `<button class="ex-note tap" data-a="editNote" data-item="${it.id}">${icon('note', 'xs')} <span>${esc(note)}</span></button>`
     : '';
@@ -175,11 +218,13 @@ function cardHTML(it, ss) {
     ${metaChips({ ...meta, note: '' }, extra)}
     ${noteLine}
     <div class="prev-line"><span>${prevLine}</span><button class="seg-mini" data-a="prevToggle" data-item="${it.id}"><span class="${!all ? 'on' : ''}">${cable && it.station ? t('thisStation') : t('thisGym')}</span><span class="${all ? 'on' : ''}">${t('allGymsShort')}</span></button></div>
-    <div class="sets ${showPlus ? 'has-plus' : ''}">
-      <div class="set-row head"><span>${t('colSet')}</span><span>${t('colPrev')}</span><span>${t('colKg')}</span><span>${t('colReps')}</span><span>${icon('check', 'xs')}</span></div>
+    <div class="sets ${cardio ? 'blk b' + blockKeys(it.exerciseId).length : showPlus ? 'has-plus' : ''}">
+      <div class="set-row head">${cardio ? `<span>${t('colBlock')}</span>${blockKeys(it.exerciseId).map((k) => `<span>${esc(t('bk_' + k))}</span>`).join('')}`
+    : `<span>${t('colSet')}</span><span>${t('colPrev')}</span><span>${t('colKg')}</span><span>${t('colReps')}</span>`}<span>${icon('check', 'xs')}</span></div>
       ${it.sets.map((s, i) => rowHTML(it, s, i, ps[i], showPlus)).join('')}
     </div>
-    <button class="add-set" data-a="addSet" data-item="${it.id}">${icon('plus', 'sm')} ${t('addSet')}</button>
+    ${cardio ? `<div class="blk-sum" data-blksum="${it.id}">${blockSum(it)}</div>` : ''}
+    <button class="add-set" data-a="addSet" data-item="${it.id}">${icon('plus', 'sm')} ${t(cardio ? 'addBlock' : 'addSet')}</button>
   </section>`;
 }
 
@@ -296,11 +341,25 @@ IN.woReps = (el) => {
   saveActiveSoon();
 };
 
+IN.woBlock = (el) => {
+  const { it, s } = setOf(el);
+  if (!s) return;
+  const k = el.dataset.k;
+  const n = k === 'sec' ? parseMin(el.value) : parseNum(el.value);
+  s[k] = n != null && n >= 0 && (k === 'sec' || n < 1000) ? n : null;
+  showSum(it);
+  saveActiveSoon();
+};
+function showSum(it) {
+  const el = document.querySelector(`[data-blksum="${it.id}"]`);
+  if (el) el.innerHTML = blockSum(it);
+}
+
 // Snelle knoppen (−/+) onder de set die je aan het invullen bent
 document.addEventListener('focusin', (e) => {
   const el = e.target;
   if (!el.matches || !el.matches('.set-row .in')) return;
-  showStepper(el.dataset.item, +el.dataset.i);
+  showStepper(el.dataset.item, +el.dataset.i, el.dataset.k);
 });
 document.addEventListener('pointerdown', (e) => {
   const st = document.querySelector('.stepper');
@@ -308,10 +367,13 @@ document.addEventListener('pointerdown', (e) => {
   st.remove();
 });
 
-function showStepper(itemId, i) {
+// Cardio: alleen knoppen voor het vak waar je in staat (minuten, km/u, helling of stand)
+const BLOCK_STEPS = { sec: [-5, -1, 1, 5], kmh: [-0.5, -0.1, 0.1, 0.5], inc: [-1, -0.5, 0.5, 1], lvl: [-1, 1] };
+
+function showStepper(itemId, i, k = '') {
   const key = itemId + ':' + i;
   const cur = document.querySelector('.stepper');
-  if (cur && cur.dataset.key === key) return;
+  if (cur && cur.dataset.key === key && (cur.dataset.k || '') === k) return;
   if (cur) cur.remove();
   const row = document.querySelector(`.set-row[data-row="${key}"]`);
   const w = W();
@@ -319,9 +381,10 @@ function showStepper(itemId, i) {
   const it = w.items.find((x) => x.id === itemId);
   const step = stepFor(it.exerciseId, w.gymId, eqIt(it), stIt(it));
   const div = document.createElement('div');
-  div.className = 'stepper';
+  div.className = k ? 'stepper bk' : 'stepper';
   div.dataset.key = key;
-  div.innerHTML = `<div class="st-group"><span class="st-lbl">kg</span><button data-step="kg" data-d="-1">−${fmtNum(step)}</button><button data-step="kg" data-d="1">+${fmtNum(step)}</button></div>
+  div.dataset.k = k;
+  div.innerHTML = k ? `<span class="st-lbl">${esc(t('bk_' + k))}</span><div class="st-group">${BLOCK_STEPS[k].map((d) => `<button data-step="${k}" data-d="${d}">${d < 0 ? '−' : '+'}${fmtNum(Math.abs(d))}</button>`).join('')}</div>` : `<div class="st-group"><span class="st-lbl">kg</span><button data-step="kg" data-d="-1">−${fmtNum(step)}</button><button data-step="kg" data-d="1">+${fmtNum(step)}</button></div>
     <div class="st-group"><span class="st-lbl">reps</span><button data-step="reps" data-d="-1">−1</button><button data-step="reps" data-d="1">+1</button></div>`;
   div.addEventListener('pointerdown', (ev) => {
     const b = ev.target.closest('button[data-step]');
@@ -341,7 +404,13 @@ function applyStep(itemId, i, field, d) {
   const s = it && it.sets[i];
   const row = document.querySelector(`.set-row[data-row="${itemId}:${i}"]`);
   if (!s || !row) return;
-  if (field === 'kg') {
+  if (BLOCK_STEPS[field]) {
+    const inp = row.querySelector(`[data-k="${field}"]`);
+    const base = s[field] != null ? s[field] : (field === 'sec' ? parseMin(inp.placeholder) : parseNum(inp.placeholder)) || 0;
+    s[field] = Math.max(0, Math.round((base + d * (field === 'sec' ? 60 : 1)) * 100) / 100);
+    inp.value = blockTxt(field, s[field]);
+    showSum(it);
+  } else if (field === 'kg') {
     const inp = row.querySelector('[data-in="woKg"]');
     const step = stepFor(it.exerciseId, w.gymId, eqIt(it), stIt(it));
     const base = s.kg != null ? s.kg : parseNum(inp.placeholder) || 0;
@@ -422,20 +491,33 @@ export function checkAll(w) {
   w.items.forEach((it) => volCheck(it, w));
 }
 
+// Lege vakken krijgen de waarde van de vorige keer. Geeft het vak terug dat nog leeg is, of null als het klopt.
+function takePrev(row, s) {
+  if (s.type === 'c') {
+    row.querySelectorAll('[data-in="woBlock"]').forEach((x) => {
+      const k = x.dataset.k;
+      if (s[k] == null && x.value === '') s[k] = k === 'sec' ? parseMin(x.placeholder) : parseNum(x.placeholder);
+    });
+    return s.sec ? null : row.querySelector('[data-k="sec"]');
+  }
+  const kgIn = row.querySelector('[data-in="woKg"]');
+  const repIn = row.querySelector('[data-in="woReps"]');
+  if (s.kg == null && kgIn.value === '' && parseNum(kgIn.placeholder) != null) s.kg = parseNum(kgIn.placeholder);
+  if (s.reps == null && /^\d+$/.test(repIn.placeholder)) s.reps = +repIn.placeholder;
+  return s.reps ? null : repIn;
+}
+
 A.toggleDone = (el) => {
   const { it, s } = setOf(el);
   if (!s) return;
   const row = el.closest('.set-row');
   if (!s.done) {
-    const kgIn = row.querySelector('[data-in="woKg"]');
-    const repIn = row.querySelector('[data-in="woReps"]');
-    if (s.kg == null && kgIn.value === '' && parseNum(kgIn.placeholder) != null) s.kg = parseNum(kgIn.placeholder);
-    if (s.reps == null && /^\d+$/.test(repIn.placeholder)) s.reps = +repIn.placeholder;
-    if (!s.reps) {
+    const empty = takePrev(row, s);
+    if (empty) {
       row.classList.remove('shake');
       void row.offsetWidth;
       row.classList.add('shake');
-      repIn.focus();
+      empty.focus();
       return;
     }
     s.done = true;
@@ -492,14 +574,15 @@ A.prevToggle = (el) => {
 
 A.setMenu = async (el) => {
   const { it, s, i } = setOf(el);
-  const opts = SET_TYPES.map((tp) => ({ label: t('type_' + tp), value: 'type:' + tp, checked: s.type === tp }));
-  opts.push({ label: s.note ? t('editSetNote') : t('addSetNote'), value: 'note', icon: 'note' });
-  opts.push({ label: t('deleteSet'), value: 'del', icon: 'trash', danger: true });
-  const v = await actionSheet({ title: t('setN', { n: setLabel(it.sets, i) }), sub: exName(it.exerciseId), options: opts });
+  const c = s.type === 'c';
+  const opts = c ? [] : SET_TYPES.map((tp) => ({ label: t('type_' + tp), value: 'type:' + tp, checked: s.type === tp }));
+  opts.push({ label: t(s.note ? 'editSetNote' : c ? 'addBlockNote' : 'addSetNote'), value: 'note', icon: 'note' });
+  opts.push({ label: t(c ? 'delBlock' : 'deleteSet'), value: 'del', icon: 'trash', danger: true });
+  const v = await actionSheet({ title: t(c ? 'blockN' : 'setN', { n: setLabel(it.sets, i) }), sub: exName(it.exerciseId), options: opts });
   if (!v) return;
   if (v.startsWith('type:')) s.type = v.slice(5);
   else if (v === 'note') {
-    const n = await promptText({ title: t('setNote'), value: s.note || '', placeholder: t('setNotePh') });
+    const n = await promptText({ title: t(c ? 'blockNote' : 'setNote'), value: s.note || '', placeholder: t(c ? 'blockNotePh' : 'setNotePh') });
     if (n === null) return;
     s.note = n;
   } else if (v === 'del') {
@@ -582,7 +665,7 @@ A.swipeDel = (el) => {
   volCheck(it);
   saveActiveSoon();
   refreshCard(it.id);
-  toast(t('setDeleted'), 'trash', {
+  toast(t(s.type === 'c' ? 'blockGone' : 'setDeleted'), 'trash', {
     label: t('undo'),
     fn: () => {
       const w = W();
@@ -667,7 +750,8 @@ A.addSet = (el) => {
   const p = prev && prev.item.sets[i];
   const last = it.sets[i - 1];
   const src = p || last;
-  it.sets.push({ id: uid(), type: 'n', kg: src ? src.kg : null, reps: src ? src.reps : null, plus: src ? src.plus || 0 : 0, target: null, done: false, note: '' });
+  if (cardioItem(it)) it.sets.push(newBlock(it.exerciseId, src));
+  else it.sets.push({ id: uid(), type: 'n', kg: src ? src.kg : null, reps: src ? src.reps : null, plus: src ? src.plus || 0 : 0, target: null, done: false, note: '' });
   saveActiveSoon();
   refreshCard(it.id);
 };
@@ -714,10 +798,11 @@ A.exMenu = async (el) => {
   const w = W();
   const it = itemOf(el);
   let idx = w.items.indexOf(it);
+  const cardio = cardioItem(it);
   const opts = [
     { label: t('swapExercise'), value: 'swap', icon: 'swap' },
-    { label: t('equipN', { eq: equipLabel(eqIt(it)) }), value: 'equip', icon: 'dumbbell' },
-    { label: t('machineSettings'), value: 'meta', icon: 'sliders' },
+    cardio ? null : { label: t('equipN', { eq: equipLabel(eqIt(it)) }), value: 'equip', icon: 'dumbbell' },
+    cardio ? null : { label: t('machineSettings'), value: 'meta', icon: 'sliders' },
     { label: exNote(it.exerciseId, w.gymId, eqIt(it)) ? t('editNote') : t('addNote'), value: 'note', icon: 'note' },
     { label: t('restTimeN', { t: fmtRest(restFor(it.exerciseId)) }), value: 'rest', icon: 'timer' },
     it.supersetId ? { label: t('removeSuperset'), value: 'ssoff', icon: 'link' } : idx < w.items.length - 1 ? { label: t('supersetNext'), value: 'sson', icon: 'link' } : null,
@@ -782,7 +867,7 @@ function swapExercise(it) {
       const ps = prev ? prev.item.sets : [];
       it.exerciseId = id;
       it.volPr = false;
-      it.sets = fillSets(it.sets.map((s) => ({ type: s.type, target: s.target })), ps);
+      it.sets = fillSets(id, setsFor(id, it.sets, ps), ps);
       saveActiveSoon();
       render();
       toast(t('swapped', { ex: exName(id) }), 'swap');
@@ -840,7 +925,7 @@ A.woGym = async () => {
     const ps = prev ? prev.item.sets : [];
     it.exerciseId = ex;
     it.origExId = ex;
-    it.sets = fillSets(it.sets.map((s) => ({ type: s.type, target: s.target })), ps);
+    it.sets = fillSets(ex, setsFor(ex, it.sets, ps, ti), ps);
   });
   saveActiveSoon();
   render();
@@ -955,8 +1040,12 @@ function diffTemplate(tpl, w) {
     const ti = it.tplItemId && tpl.items.find((x) => x.id === it.tplItemId);
     if (!ti) { lines.push('+ ' + exName(it.exerciseId)); continue; }
     if (it.exerciseId !== it.origExId) lines.push(`⇄ ${exName(it.origExId)} → ${exName(it.exerciseId)}`);
-    else if (it.sets.length !== ti.sets.length || it.sets.some((s, i) => s.type !== ((ti.sets[i] && ti.sets[i].type) || 'n'))) {
-      lines.push(`${exName(it.exerciseId)}: ${t('nSets', { n: ti.sets.length })} → ${t('nSets', { n: it.sets.length })}`);
+    else if (isCardioEx(it.exerciseId) === isCardioEx(ti.exerciseId)) { // alternatief van de andere soort: aantal zegt niets
+      const was = fitSets(it.exerciseId, ti.sets);
+      if (it.sets.length !== was.length || it.sets.some((s, i) => s.type !== ((was[i] && was[i].type) || 'n'))) {
+        const cardio = cardioItem(it);
+        lines.push(`${exName(it.exerciseId)}: ${nSetsTxt(was.length, cardio)} → ${nSetsTxt(it.sets.length, cardio)}`);
+      }
     }
   }
   for (const ti of tpl.items) if (!w.items.some((it) => it.tplItemId === ti.id)) lines.push('− ' + exName(resolveEx(tpl, ti, w.gymId)));
@@ -988,6 +1077,7 @@ function applyTemplate(tpl, w) {
         else ti.alts[w.gymId] = it.exerciseId;
       } else ti.exerciseId = it.exerciseId;
     }
+    if (isCardioEx(it.exerciseId) !== isCardioEx(ti.exerciseId)) ti.sets = old.sets; // cardio als alternatief in deze gym
     return ti;
   });
   persist('templates');
@@ -1032,6 +1122,7 @@ export function buildSession(w, end) {
         sets: it.sets.filter((s) => s.done).map((s) => ({
           type: s.type, kg: s.kg, reps: s.reps, plus: s.plus || 0, note: s.note || '', pr: s.pr || null,
           ...(s.pr && s.prWas != null ? { prWas: s.prWas } : {}),
+          ...(s.type === 'c' ? Object.fromEntries(['sec', 'kmh', 'inc', 'lvl'].filter((k) => s[k] != null).map((k) => [k, s[k]])) : {}),
         })),
       };
     }).filter((it) => it.sets.length),
@@ -1041,12 +1132,12 @@ export function buildSession(w, end) {
 A.woFinish = async () => {
   const w = W();
   const pending = [];
-  w.items.forEach((it) => it.sets.forEach((s) => { if (!s.done && s.reps) pending.push({ it, s }); }));
+  w.items.forEach((it) => it.sets.forEach((s) => { if (!s.done && (s.type === 'c' ? s.sec : s.reps)) pending.push({ it, s }); }));
   const doneCount = w.items.reduce((n, it) => n + it.sets.filter((s) => s.done).length, 0);
   if (pending.length) {
     const c = await choose({
       title: t('finishTitle'),
-      text: t('uncheckedText', { n: pending.length }),
+      text: t(pending.some(({ s }) => s.type === 'c') ? 'uncheckedTextC' : 'uncheckedText', { n: pending.length }),
       options: [
         { label: t('checkAllFinish'), value: 'all', primary: true },
         { label: t('ignoreUnchecked'), value: 'drop' },

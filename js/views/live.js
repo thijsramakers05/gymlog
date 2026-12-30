@@ -9,7 +9,7 @@ import { syncTimers } from '../push.js';
 import * as L from '../live.js';
 import * as W from '../watch.js';
 import { runWatch } from './watch.js';
-import { showRemote, remoteDone, setLiveChip, setAfterFinish, finishRemote, discardActive } from './workout.js';
+import { showRemote, remoteDone, setLiveChip, setAfterFinish, finishRemote, discardActive, addCardio } from './workout.js';
 
 const sets = (n) => (n === 1 ? t('gwSet1') : t('nSets', { n }));
 const nameOf = (h) => (h && (h.f || h.n)) || t('emptyWorkoutName');
@@ -29,6 +29,7 @@ A.lvJoin = async () => {
     const got = await L.joinLive();
     if (got) {
       got.res.done.forEach(({ it, s }) => remoteDone(it, s, got.w)); // records nalopen
+      addCardio(got.w);
       await persist('active');
       syncTimers(true);
       go('workout');
@@ -66,7 +67,8 @@ A.lvInfo = async () => {
 };
 
 // ---------- Wat er van het horloge komt ----------
-function changed(res, w, { joined = false } = {}) {
+function changed(res, w, { joined = false, fresh = false } = {}) {
+  if (fresh) { addCardio(w); res.order = true; persist('active'); }
   const prs = res.done.map(({ it, s }) => remoteDone(it, s, w)).filter(Boolean);
   showRemote({ items: [...res.items], order: res.order, rest: res.rest, head: res.head });
   if (route.name !== 'workout' && (res.rest || res.head)) drawBar();

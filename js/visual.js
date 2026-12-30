@@ -151,9 +151,17 @@ export function photoImg(key, cls = '') {
 
 export const hasPhoto = (exId, gymId) => !!gymId && photoKeys.has(metaKey(exId, gymId));
 
+// Cardio heeft geen spierkaart maar een tekentje
+export const isCardioMuscle = (ex) => !!ex && ex.muscle === 'cardio';
+function cardioThumb(ex, cls) {
+  const ic = /bike|fiets|cycl|spinning|hometrainer/i.test(ex.name) ? 'bike' : /treadmill|loopband|walk|wandel|run|hardlo/i.test(ex.name) ? 'run' : 'heart';
+  return `<span class="thumb cd ${cls}">${icon(ic)}</span>`;
+}
+
 // Kleine ronde afbeelding: eigen foto van deze gym, anders de spierkaart
 export function exThumb(exId, gymId, cls = '') {
   if (hasPhoto(exId, gymId)) return `<span class="thumb photo ${cls}">${photoImg(metaKey(exId, gymId))}</span>`;
+  if (isCardioMuscle(exById(exId))) return cardioThumb(exById(exId), cls);
   const mus = musclesOf(exById(exId));
   const [view, box] = THUMB[mus.primary] || THUMB.other;
   return `<span class="thumb ${cls}">${mmSvg(mus, view, box)}</span>`;
@@ -162,6 +170,7 @@ export function exThumb(exId, gymId, cls = '') {
 // Miniatuur voor een willekeurig oefening-object (bijv. van een vriend); fotoUrl optioneel
 export function thumbForEx(ex, cls = '', photoAttr = '') {
   if (photoAttr) return `<span class="thumb photo ${cls}"><img ${photoAttr} alt=""></span>`;
+  if (isCardioMuscle(ex)) return cardioThumb(ex, cls);
   const mus = musclesOf(ex || { muscle: 'other' });
   const [view, box] = THUMB[mus.primary] || THUMB.other;
   return `<span class="thumb ${cls}">${mmSvg(mus, view, box)}</span>`;
@@ -207,7 +216,7 @@ function visualHTML() {
       ${has ? `<button class="btn danger-ghost" data-a="photoDel" data-ex="${vis.exId}" data-gym="${vis.gymId}">${icon('trash', 'sm')} ${t('deletePhoto')}</button>` : ''}
     </div>
     <p class="hint">${t('photoHint', { gym: esc(gym) })}</p>` : ''}
-    <div class="card mm-card">${muscleMapPair(ex)}</div>
+    ${isCardioMuscle(ex) ? '' : `<div class="card mm-card">${muscleMapPair(ex)}</div>`}
     ${vis.showDetails ? `<button class="btn btn-block secondary" data-a="visDetails" data-id="${vis.exId}">${icon('chart', 'sm')} ${t('historyRecords')}</button>` : ''}`;
 }
 

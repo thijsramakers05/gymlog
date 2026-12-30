@@ -3,15 +3,20 @@ import { S, persist } from '../store.js';
 import { A, IN, registerView, render, back } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, debounce, fmtRest } from '../util.js';
-import { exById, exName, gymById, gymName, setLabel, SET_TYPES, restFor } from '../logic.js';
-import { navBar, notFound, pickGym, openPicker, pickRest } from './shared.js';
+import { exById, exName, gymById, gymName, setLabel, SET_TYPES, restFor, isCardioEx, fitSets } from '../logic.js';
+import { navBar, notFound, pickGym, openPicker, pickRest, nSetsTxt } from './shared.js';
 import { actionSheet, promptText, toast } from '../ui.js';
 import { beginWorkout } from './home.js';
 import { askDeleteTpl } from './trash.js';
 import { exThumb } from '../visual.js';
 
 const tplOf = (el) => S.templates.find((x) => x.id === el.dataset.tpl || x.id === el.dataset.id);
-const itemOf = (tpl, el) => tpl.items.find((x) => x.id === el.dataset.item);
+// Cardio heeft blokken in plaats van sets; na wisselen van oefening klopt de soort hier weer
+function itemOf(tpl, el) {
+  const it = tpl.items.find((x) => x.id === el.dataset.item);
+  if (it) it.sets = fitSets(it.exerciseId, it.sets);
+  return it;
+}
 const save = () => persist('templates');
 const saveSoon = debounce(save, 400);
 
@@ -25,16 +30,17 @@ function ssLetters(items) {
 function itemHTML(tpl, it, ss) {
   const d = `data-tpl="${tpl.id}" data-item="${it.id}"`;
   const alts = Object.entries(it.alts || {}).filter(([g, e]) => e && gymById(g));
+  const sets = fitSets(it.exerciseId, it.sets);
   return `<div class="card tpl-item ${it.supersetId ? 'ss' : ''}">
     ${it.supersetId ? `<div class="ss-label">${icon('link', 'xs')} Superset ${ss[it.supersetId]}</div>` : ''}
     <div class="ti-head"><button class="thumb-btn" data-a="exVisual" data-id="${it.exerciseId}" data-gym="${tpl.gymId || S.settings.gymId || ''}">${exThumb(it.exerciseId, tpl.gymId || S.settings.gymId)}</button><button class="ex-name" data-a="tiSwap" ${d}>${esc(exName(it.exerciseId))}</button>
       <button class="icon-btn" data-a="tiMenu" ${d} aria-label="${t('more')}">${icon('more')}</button></div>
     ${!tpl.gymId && alts.length ? `<div class="alt-lines">${alts.map(([g, e]) => `<div class="alt-line">${icon('swap', 'xs')}<span>${esc(gymName(g))}: <b>${esc(exName(e))}</b></span><button class="link small" data-a="tiAltDel" ${d} data-gym="${g}">${t('remove')}</button></div>`).join('')}</div>` : ''}
     <div class="ti-sets">
-      <div class="set-chips">${it.sets.map((s, j) => `<button class="set-chip t-${s.type}" data-a="tiSet" ${d} data-i="${j}">${setLabel(it.sets, j)}${s.reps ? `<small>×${s.reps}</small>` : ''}</button>`).join('')}</div>
+      <div class="set-chips">${sets.map((s, j) => `<button class="set-chip t-${s.type}" data-a="tiSet" ${d} data-i="${j}">${setLabel(sets, j)}${s.reps ? `<small>×${s.reps}</small>` : ''}</button>`).join('')}</div>
       <div class="mini-step"><button data-a="tiSetDel" ${d} aria-label="−">${icon('minus')}</button><button data-a="tiSetAdd" ${d} aria-label="+">${icon('plus')}</button></div>
     </div>
-    <div class="ti-foot muted small">${t('nSets', { n: it.sets.length })} · ${icon('timer', 'xs')} ${fmtRest(restFor(it.exerciseId))}</div>
+    <div class="ti-foot muted small">${nSetsTxt(sets.length, isCardioEx(it.exerciseId))} · ${icon('timer', 'xs')} ${fmtRest(restFor(it.exerciseId))}</div>
   </div>`;
 }
 
@@ -74,7 +80,7 @@ A.tplAddEx = (el) => {
     multi: true,
     title: t('addExercise'),
     onPick: (ids) => {
-      ids.forEach((exId) => tpl.items.push({ id: uid(), exerciseId: exId, alts: {}, supersetId: null, sets: [{ type: 'n' }, { type: 'n' }] }));
+      ids.forEach((exId) => tpl.items.push({ id: uid(), exerciseId: exId, alts: {}, supersetId: null, sets: fitSets(exId, [{ type: 'n' }, { type: 'n' }]) }));
       save();
       render();
     },
@@ -89,7 +95,7 @@ A.tplDelete = async (el) => {
 A.tiSwap = (el) => {
   const tpl = tplOf(el);
   const it = itemOf(tpl, el);
-  openPicker({ title: t('chooseExercise'), onPick: ([id]) => { it.exerciseId = id; save(); render(); } });
+  openPicker({ title: t('chooseExercise'), onPick: ([id]) => { it.exerciseId = id; it.sets = fitSets(id, it.sets); save(); render(); } });
 };
 
 A.tiAltDel = (el) => {
@@ -104,14 +110,14 @@ A.tiSetAdd = (el) => {
   const tpl = tplOf(el);
   const it = itemOf(tpl, el);
   const last = it.sets[it.sets.length - 1];
-  it.sets.push({ type: 'n', ...(last && last.reps ? { reps: last.reps } : {}) });
+  it.sets.push(isCardioEx(it.exerciseId) ? { type: 'c' } : { type: 'n', ...(last && last.reps ? { reps: last.reps } : {}) });
   save();
   render();
 };
 A.tiSetDel = (el) => {
   const tpl = tplOf(el);
   const it = itemOf(tpl, el);
-  if (it.sets.length <= 1) { toast(t('minOneSet')); return; }
+  if (it.sets.length <= 1) { toast(t(isCardioEx(it.exerciseId) ? 'minOneBlock' : 'minOneSet')); return; }
   it.sets.pop();
   save();
   render();
@@ -122,10 +128,11 @@ A.tiSet = async (el) => {
   const it = itemOf(tpl, el);
   const i = +el.dataset.i;
   const s = it.sets[i];
-  const opts = SET_TYPES.map((tp) => ({ label: t('type_' + tp), value: 'type:' + tp, checked: s.type === tp }));
-  opts.push({ label: s.reps ? t('targetRepsN', { n: s.reps }) : t('targetReps'), value: 'reps', icon: 'note' });
-  opts.push({ label: t('deleteSet'), value: 'del', icon: 'trash', danger: true });
-  const v = await actionSheet({ title: t('setN', { n: setLabel(it.sets, i) }), sub: exName(it.exerciseId), options: opts });
+  const cardio = s.type === 'c';
+  const opts = cardio ? [] : SET_TYPES.map((tp) => ({ label: t('type_' + tp), value: 'type:' + tp, checked: s.type === tp }));
+  if (!cardio) opts.push({ label: s.reps ? t('targetRepsN', { n: s.reps }) : t('targetReps'), value: 'reps', icon: 'note' });
+  opts.push({ label: t(cardio ? 'delBlock' : 'deleteSet'), value: 'del', icon: 'trash', danger: true });
+  const v = await actionSheet({ title: t(cardio ? 'blockN' : 'setN', { n: setLabel(it.sets, i) }), sub: exName(it.exerciseId), options: opts });
   if (!v) return;
   if (v.startsWith('type:')) s.type = v.slice(5);
   else if (v === 'reps') {
@@ -134,7 +141,7 @@ A.tiSet = async (el) => {
     const n = parseInt(r, 10);
     if (n > 0) s.reps = n; else delete s.reps;
   } else if (v === 'del') {
-    if (it.sets.length <= 1) { toast(t('minOneSet')); return; }
+    if (it.sets.length <= 1) { toast(t(cardio ? 'minOneBlock' : 'minOneSet')); return; }
     it.sets.splice(i, 1);
   }
   save();

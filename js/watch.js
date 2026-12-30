@@ -11,7 +11,7 @@ import { S, putSession } from './store.js';
 import * as cloud from './cloud.js';
 import { uid, addDays, startOfDay } from './util.js';
 import { dayInfo, dayKey, isCardio } from './plan.js';
-import { gymName, gymById, sortedTpls, resolveEx, lastByExercise, SET_TYPES } from './logic.js';
+import { gymName, gymById, sortedTpls, resolveEx, lastByExercise, SET_TYPES, cardioItem } from './logic.js';
 import { MUSCLES } from './library.js';
 import { makeItem, buildSession, checkAll, remoteDone } from './views/workout.js';
 import { watchOn, clean, gram, kgOf, int, exVal, tidyIds, stillRuns } from './live.js';
@@ -41,7 +41,8 @@ const setVal = (s) => [s.type, gram(s.kg), int(s.reps, 1, 99) || -1, ...(s.plus 
 function planWorkout(tpl) {
   const gid = tpl.gymId || S.settings.gymId || null;
   // k = nummer van de oefening bij samen trainen, als dat anders is dan in het schema (zie tidyIds in live.js)
-  const x = tidyIds(tpl.items.map((ti) => makeItem(resolveEx(tpl, ti, gid), gid, ti.sets, ti))).slice(0, MAX_EX).map((it) => ({
+  // Cardio blijft op de telefoon (1.35.0): het horloge kent geen blokken met tijd en snelheid
+  const x = tidyIds(tpl.items.map((ti) => makeItem(resolveEx(tpl, ti, gid), gid, ti.sets, ti))).filter((it) => !cardioItem(it)).slice(0, MAX_EX).map((it) => ({
     i: it.tplItemId,
     ...(it.id !== it.tplItemId ? { k: it.id } : {}),
     ...exVal(it, gid),
@@ -102,7 +103,7 @@ export function buildLib() {
   const gid = S.settings.gymId || null;
   const at = new Map([...lastByExercise().keys()].map((id, i) => [id, i]));
   const rank = (e) => (at.has(e.id) ? at.get(e.id) : 1e6);
-  const list = MUSCLES.flatMap((m) => S.exercises.filter((e) => (e.muscle || 'other') === m)
+  const list = MUSCLES.filter((m) => m !== 'cardio').flatMap((m) => S.exercises.filter((e) => (e.muscle || 'other') === m)
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).slice(0, PER_GROUP)
     .map((e) => {
       const it = makeItem(e.id, gid, null, null);
@@ -205,8 +206,9 @@ export function toWatchSession(p, id) {
   };
 }
 
-const setCount = (s) => s.items.reduce((n, it) => n + it.sets.length, 0);
-const fingerprint = (s) => s.items.flatMap((it) => it.sets.map((x) => `${it.exerciseId}|${x.kg || 0}|${x.reps}`)).sort().join();
+// Zonder cardio: die staat nooit op het horloge
+const setCount = (s) => s.items.reduce((n, it) => n + it.sets.filter((x) => x.type !== 'c').length, 0);
+const fingerprint = (s) => s.items.flatMap((it) => it.sets.filter((x) => x.type !== 'c').map((x) => `${it.exerciseId}|${x.kg || 0}|${x.reps}`)).sort().join();
 // Dezelfde workout ook op de telefoon gelogd: tegelijk, of dezelfde workout op dezelfde dag
 const twinOf = (s) => S.sessions.find((x) => !isCardio(x) && !x.imported && x.src !== 'watch' && x.id !== s.id && x.items && x.items.length
   && ((x.start < s.end && (x.end || x.start) > s.start) || (x.templateId && x.templateId === s.templateId && dayKey(x.start) === dayKey(s.start)))) || null;
@@ -337,6 +339,7 @@ async function importOne(p, ask) {
     if (choice === 'watch') {
       // Zelfde nummer als de workout op de telefoon: reacties en duimpjes blijven erbij staan
       s = { ...withHr(toWatchSession(p, twin.id), twin), ...(twin.garminId ? { garminId: twin.garminId } : {}) };
+      s.items = [...s.items, ...twin.items.filter(cardioItem)]; // de loopband stond alleen op de telefoon
       await putSession(s);
       return { done: true, session: s, sets: setCount(s) };
     }

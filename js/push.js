@@ -6,7 +6,7 @@ import { S, persist } from './store.js';
 import * as cloud from './cloud.js';
 import { t } from './i18n.js';
 import { exName } from './logic.js';
-import { fmtNum } from './util.js';
+import { fmtNum, fmtBlock } from './util.js';
 import { isIOS, standalone } from './device.js';
 
 // Tijden in seconden. doomTitle/doomBody leeg = standaardtekst (in de taal van de app).
@@ -174,6 +174,7 @@ function nextSet(w) {
 }
 
 function setText(s) {
+  if (s.type === 'c') return s.sec ? fmtBlock(s) : '';
   const kg = s.kg != null ? `${fmtNum(s.kg)}${'+'.repeat(s.plus || 0)} kg` : '';
   if (s.reps == null) return kg;
   return kg ? `${kg} × ${s.reps}` : `${s.reps} reps`;
@@ -183,7 +184,7 @@ export function nextText(w) {
   const n = nextSet(w);
   if (!n) return '';
   const s = n.it.sets[n.i];
-  const parts = [exName(n.it.exerciseId), t('pushSetNofM', { n: n.i + 1, m: n.it.sets.length })];
+  const parts = [exName(n.it.exerciseId), t(s.type === 'c' ? 'pushBlockNofM' : 'pushSetNofM', { n: n.i + 1, m: n.it.sets.length })];
   const st = setText(s);
   if (st) parts.push(st);
   return parts.join(' · ');
@@ -234,7 +235,11 @@ export function plan(w = S.active, now = Date.now()) {
   w.items.forEach((it) => it.sets.forEach((s) => { if (s.done && s.doneAt > last) last = s.doneAt; }));
   // Nooit tijdens de rust; ten vroegste een minuut na het einde ervan
   const restEnd = r && !r.fired ? r.end : w.restEnd || 0;
-  const when = (sec) => Math.max(last + sec * 1000, restEnd + 60000);
+  // Is cardio aan de beurt, dan sta je op de loopband: pas daarna telt de pauze (tijd nog leeg = geen melding)
+  const nx = nextSet(w);
+  const blk = nx && nx.it.sets[nx.i].type === 'c' ? nx.it.sets[nx.i] : null;
+  const busy = !blk ? 0 : blk.sec ? blk.sec * 1000 : Infinity;
+  const when = (sec) => { const at = Math.max(last + sec * 1000, restEnd + 60000) + busy; return at < Infinity ? at : 0; };
   if (n.pause) {
     const at = when(n.pauseSec);
     if (at > now) {

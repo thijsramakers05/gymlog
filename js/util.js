@@ -24,7 +24,27 @@ export function fmtNum(n) {
   return S.settings.lang === 'en' ? s : s.replace('.', ',');
 }
 
+// Tijd van een cardioblok: 20 min of 12:30 min
+export const fmtMin = (sec) => `${sec % 60 ? fmtRest(sec) : sec / 60} min`;
+// Minuten zoals je ze typt: 20, 12,5 of 12:30 → seconden
+export function parseMin(v) {
+  const m = String(v || '').trim().match(/^(\d{1,3}):([0-5]\d)$/);
+  const n = m ? +m[1] * 60 + +m[2] : Math.round((parseNum(v) || 0) * 60);
+  return n > 0 ? Math.min(n, 36000) : null;
+}
+// Cardioblok in een workout (1.35.0): 20 min · 10 km/u · 1%, of 15 min · stand 8
+export function fmtBlock(s) {
+  const p = [
+    s.sec ? fmtMin(s.sec) : '',
+    s.kmh ? `${fmtNum(s.kmh)} ${t('kmh')}` : '',
+    s.inc ? `${fmtNum(s.inc)}%` : '',
+    s.lvl != null ? t('lvlN', { n: fmtNum(s.lvl) }) : '',
+  ].filter(Boolean);
+  return p.length ? p.join(' · ') : '—';
+}
+
 export function fmtSet(s) {
+  if (s && s.type === 'c') return fmtBlock(s);
   if (!s || (s.kg == null && s.reps == null)) return '—';
   const plus = '+'.repeat(s.plus || 0);
   const kg = s.kg != null ? fmtNum(s.kg) + plus : (plus || '–');

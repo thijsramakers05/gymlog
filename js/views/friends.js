@@ -3,8 +3,8 @@ import { S, persist } from '../store.js';
 import { A, registerView, render, go, back, route } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtSet, fmtNum, fmtBig, fmtDate, fmtDateLong, fmtTime, fmtDurShort, relDay, isoWeek, weekStart, addDays, normName } from '../util.js';
-import { exById, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount, byPos } from '../logic.js';
-import { navBar, metaChips, muscleLabel, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
+import { exById, nameOf, invalidateEx, setLabel, e1rm, isWork, itemStation, prCount, byPos } from '../logic.js';
+import { navBar, metaChips, muscleLabel, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles, cardioLine } from './shared.js';
 import { prShort, volParts } from './summary.js';
 import { thumbForEx } from '../visual.js';
 import { columnChart, lineChart } from '../charts.js';
@@ -50,7 +50,7 @@ function sessStats(s) {
 
 function fExName(d, exId) {
   const e = (d && d.ex && d.ex.get(exId)) || exById(exId);
-  return e ? e.name : '?';
+  return e ? nameOf(e) : '?';
 }
 
 // ---------- Kudos ----------
@@ -95,6 +95,7 @@ async function setKudos(f, id, emoji) {
 function feedCard(uidF, s) {
   const d = fr.F.data[uidF] || {};
   const st = sessStats(s);
+  const cardio = cardioLine(s, true);
   const names = (s.items || []).slice(0, 4).map((it) => esc(fExName(d, it.exerciseId)));
   const prs = prCount(s);
   if (isCardio(s)) {
@@ -109,7 +110,7 @@ function feedCard(uidF, s) {
   return `<div class="card sess feed" data-a="openFSession" data-f="${uidF}" data-id="${esc(s.id)}">
     <div class="feed-top">${avatar(uidF)}<div class="feed-who"><b>${esc(fr.nameOf(uidF))}</b><span class="muted small">${esc(relDay(s.start))} · ${fmtTime(s.start)}</span></div>${prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${prs}</span>` : ''}</div>
     <div class="sess-name">${esc(s.name || 'Workout')}</div>
-    <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span>${gOnly(s) ? '' : `<span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>`}${hrSpans(s)}</div>
+    <div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span>${gOnly(s) || (!st.sets && cardio) ? '' : `<span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>`}${cardio}${hrSpans(s)}</div>
     ${names.length ? `<div class="sess-ex muted small">${names.join(' · ')}${(s.items || []).length > 4 ? ' · …' : ''}</div>` : ''}
     ${togetherLine(uidF, s.id)}
     ${kudosBar(uidF, s.id)}
@@ -344,7 +345,7 @@ registerView('friend', (id) => {
     body = !share.templates ? `<p class="muted center pad">${t('notSharedTemplates', { name: fr.nameOf(id) })}</p>`
       : d.templates.length ? byPos(d.templates).map((tp) => `<div class="card tpl">
           <div class="tpl-name">${esc(tp.name)}</div>
-          <div class="tpl-sub">${t('nExercises', { n: (tp.items || []).length })} · ${t('nSets', { n: (tp.items || []).reduce((n, it) => n + (it.sets || []).length, 0) })}${tp.gymId && d.gyms.get(tp.gymId) ? ' · ' + esc(d.gyms.get(tp.gymId).name) : ''}</div>
+          <div class="tpl-sub">${t('nExercises', { n: (tp.items || []).length })} · ${t('nSets', { n: (tp.items || []).reduce((n, it) => n + (it.sets || []).filter((x) => x.type !== 'c').length, 0) })}${tp.gymId && d.gyms.get(tp.gymId) ? ' · ' + esc(d.gyms.get(tp.gymId).name) : ''}</div>
           <div class="tpl-ex">${(tp.items || []).map((it) => esc(fExName(d, it.exerciseId))).join(' · ')}</div>
           <div class="tpl-bottom"><span></span><button class="btn small primary" data-a="frCopyTpl" data-f="${id}" data-tid="${esc(tp.id)}">${icon('copy', 'sm')} ${t('copyTpl')}</button></div>
         </div>`).join('') : `<p class="muted center pad">${t('noSchemasFriend')}</p>`;
@@ -504,6 +505,7 @@ registerView('fsession', (fid, sid) => {
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${prCount(s)}</div><div class="stat-l">PR's</div></div>
     </div>
+    ${cardioLine(s)}
     ${hrLine(s)}`}
     ${(s.items || []).map((it) => {
       const key = it.exerciseId + '|' + s.gymId;

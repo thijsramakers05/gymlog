@@ -6,6 +6,7 @@ import { esc, icon, fmtSet, fmtNum, fmtDate, relDay, normName, fmtRest } from '.
 import {
   exById, gymName, gymColor, exSessions, records, lastByExercise, effKg, e1rm, isWork, setLabel,
   getMeta, invalidateEx, restFor, stationsOf, stationName, itemStation, eqOf, defEquip,
+  nameOf, nameHas, isCardioEx, cardioItem, blockKeys, cardioSum, cardioTxt,
 } from '../logic.js';
 import { MUSCLES } from '../library.js';
 import { navBar, notFound, muscleLabel, equipLabel, metaChips, openExerciseForm, openMetaEditor, pickRest, stationChip, equipChip } from './shared.js';
@@ -21,7 +22,7 @@ function visualCard(ex) {
     if (hasPhoto(ex.id, g.id)) return `<button class="ptile" data-a="exVisual" data-id="${ex.id}" data-gym="${g.id}" data-details="0">${photoImg(metaKey(ex.id, g.id))}${name}</button>`;
     return `<label class="ptile add">${icon('camera')}<span class="ptile-add">${t('addPhoto')}</span>${name}${photoInput(ex.id, g.id)}</label>`;
   }).join('');
-  return `<div class="card ex-visual">${muscleMapPair(ex)}<div class="ptile-row">${tiles}</div></div>`;
+  return `<div class="card ex-visual">${isCardioEx(ex.id) ? '' : muscleMapPair(ex)}<div class="ptile-row">${tiles}</div></div>`;
 }
 
 // ---------- Lijst ----------
@@ -34,8 +35,8 @@ function listHTML() {
   const nq = normName(q);
   let sc = scope;
   if (!sc) sc = S.exercises.some((e) => e.custom || last.has(e.id)) ? 'mine' : 'all';
-  let list = S.exercises.filter((e) => (sc === 'all' || e.custom || last.has(e.id)) && (!muscle || e.muscle === muscle) && (!nq || normName(e.name).includes(nq)));
-  list.sort((a, b) => a.name.localeCompare(b.name));
+  let list = S.exercises.filter((e) => (sc === 'all' || e.custom || last.has(e.id)) && (!muscle || e.muscle === muscle) && (!nq || nameHas(e, nq)));
+  list.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   if (!list.length) return `<p class="muted center pad">${t('noExFound')}</p>`;
   return list.map((e) => {
     const l = last.get(e.id);
@@ -43,9 +44,9 @@ function listHTML() {
     if (l) {
       const work = l.item.sets.filter(isWork);
       const top = (work.length ? work : l.item.sets).reduce((a, b) => ((b.kg || 0) > (a.kg || 0) ? b : a));
-      right = `<div class="lr-val"><div>${esc(fmtSet(top))}</div><div class="muted small">${esc(relDay(l.session.start))}</div></div>`;
+      right = `<div class="lr-val"><div>${esc((cardioItem(l.item) && cardioTxt(cardioSum(l.item))) || fmtSet(top))}</div><div class="muted small">${esc(relDay(l.session.start))}</div></div>`;
     }
-    return `<button class="list-row" data-a="openEx" data-id="${e.id}">${exThumb(e.id, S.settings.gymId, 'sm')}<div class="lr-main"><div class="lr-title">${esc(e.name)}</div><div class="muted small">${muscleLabel(e.muscle)} · ${equipLabel(e.equip)}</div></div>${right}${icon('chevR', 'sm muted')}</button>`;
+    return `<button class="list-row" data-a="openEx" data-id="${e.id}">${exThumb(e.id, S.settings.gymId, 'sm')}<div class="lr-main"><div class="lr-title">${esc(nameOf(e))}</div><div class="muted small">${muscleLabel(e.muscle)} · ${equipLabel(e.equip)}</div></div>${right}${icon('chevR', 'sm muted')}</button>`;
   }).join('');
 }
 
@@ -108,7 +109,54 @@ function sessionPoint(s, it, metric) {
   return { val, best };
 }
 
+// Cardio: tijd en afstand per workout, en de hoogste snelheid of stand
+const CARDIO_METRICS = {
+  min: { label: 'metricMin', val: (it) => cardioSum(it).sec / 60, txt: (v) => `${fmtNum(Math.round(v))} min` },
+  km: { label: 'metricKm', val: (it) => cardioSum(it).km, txt: (v) => `${fmtNum(Math.round(v * 10) / 10)} km` },
+  kmh: { label: 'metricKmh', val: (it) => topOf(it, 'kmh'), txt: (v) => `${fmtNum(v)} ${t('kmh')}` },
+  lvl: { label: 'metricLvl', val: (it) => topOf(it, 'lvl'), txt: (v) => t('lvlN', { n: fmtNum(v) }) },
+};
+const topOf = (it, k) => Math.max(0, ...it.sets.map((x) => (x.type === 'c' && x[k]) || 0));
+
+function cardioChart(id) {
+  const keys = blockKeys(id).includes('kmh') ? ['min', 'km', 'kmh'] : ['min', 'lvl'];
+  const cur = keys.includes(d.metric) ? d.metric : 'min';
+  const m = CARDIO_METRICS[cur];
+  const gyms = d.gym === 'all' ? [...S.gyms.map((g) => g.id), ...(exSessions(id).some((x) => !gymName(x.session.gymId)) ? [null] : [])] : [d.gym];
+  const series = gyms.map((gid) => {
+    const points = exSessions(id, gid).filter((x) => x.session.gymId === gid || (!gid && !gymName(x.session.gymId))).map(({ session: s, item }) => {
+      const y = m.val(item);
+      return y ? { x: s.start, y, tip: `<b>${esc(m.txt(y))}</b><span>${esc(fmtDate(s.start, true))} · ${esc(gymName(gid) || t('noGym'))}</span><span>${esc(cardioTxt(cardioSum(item)))}</span>` } : null;
+    }).filter(Boolean);
+    return { name: gymName(gid) || t('noGym'), color: gymColor(gid), points };
+  }).filter((s) => s.points.length);
+  return `<div class="card">
+    <div class="seg small">${keys.map((k) => `<button class="${cur === k ? 'on' : ''}" data-a="exdMetric" data-m="${k}">${t(CARDIO_METRICS[k].label)}</button>`).join('')}</div>
+    <p class="chart-title">${t(m.label)}</p>
+    ${lineChart({ series, xFmt: (x) => fmtDate(x), emptyText: t('noDataGym') })}
+    <p class="hint">${t('chartHintC')}</p></div>`;
+}
+
+function cardioRecords(id) {
+  const list = exSessions(id, gymScope()).filter((x) => cardioSum(x.item).sec);
+  if (!list.length) return `<p class="muted center pad">${t('noRecords')}</p>`;
+  const best = (val, txt, label) => {
+    const top = list.map((x) => ({ x, v: val(x.item) })).reduce((a, b) => (b.v > a.v ? b : a));
+    return top.v ? `<div class="rec"><div class="rec-l">${t(label)}</div><div class="rec-v">${esc(txt(top.v))}</div><div class="muted small">${esc(fmtDate(top.x.session.start, true))}</div></div>` : '';
+  };
+  const M = CARDIO_METRICS;
+  return `<div class="rec-grid">
+      ${best(M.min.val, M.min.txt, 'recLong')}
+      ${best(M.km.val, M.km.txt, 'recFar')}
+      ${best(M.kmh.val, M.kmh.txt, 'recFast')}
+      ${best((it) => topOf(it, 'inc'), (v) => `${fmtNum(v)}%`, 'recSteep')}
+      ${best(M.lvl.val, fmtNum, 'recLvl')}
+      <div class="rec"><div class="rec-l">${t('recSessions')}</div><div class="rec-v">${list.length}</div><div class="muted small">${esc(d.gym === 'all' ? t('allGyms') : gymName(d.gym))}</div></div>
+    </div>`;
+}
+
 function chartHTML(id) {
+  if (isCardioEx(id)) return cardioChart(id);
   const gyms = d.gym === 'all' ? S.gyms.map((g) => g.id) : [d.gym];
   const unit = d.metric === 'vol' ? 'kg' : 'kg';
   const series = gyms.map((gid) => {
@@ -135,11 +183,13 @@ function historyHTML(id) {
     <div class="he-top"><button class="link strong" data-a="openSession" data-id="${s.id}">${esc(fmtDate(s.start, true))}</button><span class="muted small"><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}${s.imported ? ' · ' + t('imported') : ''}</span></div>
     ${metaChips(item.meta, equipChip(item) + stationChip(itemStation(s.gymId, item)))}
     ${item.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(item.note)}</div>` : ''}
+    ${cardioItem(item) && item.sets.length > 1 ? `<div class="muted small">${esc(t('blockTotal', { v: cardioTxt(cardioSum(item)) }))}</div>` : ''}
     <div class="hist-sets">${item.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(item.sets, j)}</span><span class="hs-val">${esc(fmtSet(x))}</span>${x.reps && x.kg ? `<span class="muted small hs-1rm">1RM ≈ ${fmtNum(Math.round(e1rm(effKg(x, id, s.gymId, item.equip, item.station), x.reps)))}</span>` : ''}${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${prShort(x.pr)}</span>` : ''}</div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
   </div>`).join('');
 }
 
 function recordsHTML(id) {
+  if (isCardioEx(id)) return cardioRecords(id);
   const r = records(id, gymScope(), undefined, curSt(), curEq());
   if (!r.maxKg) return `<p class="muted center pad">${t('noRecords')}</p>`;
   const tile = (label, val, sub) => `<div class="rec"><div class="rec-l">${label}</div><div class="rec-v">${val}</div><div class="muted small">${sub}</div></div>`;
@@ -195,9 +245,9 @@ registerView('ex', (id) => {
   const ex = exById(id);
   if (!ex) return notFound();
   if (d.id !== id) d = { id, gym: S.settings.prevByGym && S.settings.gymId ? S.settings.gymId : 'all', tab: 'history', metric: 'e1rm', st: null, eq: null };
-  const tabs = [['history', t('tabHist')], ['chart', t('tabChart')], ['records', t('tabRecords')], ['settings', t('tabSettings')]];
+  const tabs = [['history', t('tabHist')], ['chart', t('tabChart')], ['records', t('tabRecords')], ...(isCardioEx(id) ? [] : [['settings', t('tabSettings')]])];
   const body = d.tab === 'chart' ? chartHTML(id) : d.tab === 'records' ? recordsHTML(id) : d.tab === 'settings' ? settingsHTML(id) : historyHTML(id);
-  return `${navBar({ title: ex.name, right: `<button class="icon-btn" data-a="exdMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>` })}
+  return `${navBar({ title: nameOf(ex), right: `<button class="icon-btn" data-a="exdMenu" data-id="${id}" aria-label="${t('more')}">${icon('more')}</button>` })}
     <div class="exd-sub muted">${muscleLabel(ex.muscle)} · ${equipLabel(ex.equip)} · ${icon('timer', 'xs')} ${fmtRest(restFor(id))}</div>
     ${visualCard(ex)}
     <div class="chips-scroll">${[['all', t('allGyms')], ...S.gyms.map((g) => [g.id, g.name])].map(([gid, name]) => `<button class="fchip ${d.gym === gid ? 'on' : ''}" data-a="exdGym" data-g="${gid}">${gid !== 'all' ? `<i class="gym-dot" style="background:${gymColor(gid)}"></i>` : ''}${esc(name)}</button>`).join('')}</div>
@@ -217,7 +267,7 @@ A.exdMeta = (el) => openMetaEditor(d.id, el.dataset.gym, () => render(), el.data
 A.exdMenu = async (el) => {
   const ex = exById(el.dataset.id);
   const v = await actionSheet({
-    title: ex.name,
+    title: nameOf(ex),
     options: [
       { label: t('editExercise'), value: 'edit', icon: 'note' },
       { label: t('restTimeN', { t: fmtRest(restFor(ex.id)) }), value: 'rest', icon: 'timer' },
@@ -233,7 +283,7 @@ A.exdMenu = async (el) => {
       || S.templates.some((tp) => tp.items.some((it) => it.exerciseId === ex.id || Object.values(it.alts || {}).includes(ex.id)))
       || (S.active && S.active.items.some((it) => it.exerciseId === ex.id));
     if (used) { toast(t('exInUse')); return; }
-    const ok = await confirmDialog({ title: t('deleteExerciseQ'), text: ex.name, ok: t('delete'), danger: true });
+    const ok = await confirmDialog({ title: t('deleteExerciseQ'), text: nameOf(ex), ok: t('delete'), danger: true });
     if (!ok) return;
     S.exercises = S.exercises.filter((x) => x.id !== ex.id);
     if (ex.lib) { S.deletedLib = [...(S.deletedLib || []), ex.id]; persist('deletedLib'); }

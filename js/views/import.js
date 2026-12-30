@@ -3,7 +3,7 @@ import { S, persist, putSession } from '../store.js';
 import { A, IN, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, uid, fmtNum, todayStr, dateStrToTs, normName } from '../util.js';
-import { exById, exName, matchExercise, matchGym, guessMuscle, invalidateEx } from '../logic.js';
+import { exById, exName, matchExercise, matchGym, guessMuscle, invalidateEx, fitSets } from '../logic.js';
 import { readXlsx, parseGrid, parseText } from '../importer.js';
 import { navBar, openPicker } from './shared.js';
 import { actionSheet, toast } from '../ui.js';
@@ -209,7 +209,7 @@ A.impCommit = async () => {
       exerciseId: it.exId,
       alts: {},
       supersetId: null,
-      sets: it.sets.map((s) => (s.targetReps ? { type: 'n', reps: s.targetReps } : { type: 'n' })),
+      sets: fitSets(it.exId, it.sets.map((s) => (s.targetReps ? { type: 'n', reps: s.targetReps } : { type: 'n' }))),
     }));
     const ex = b.replace && b.existing && S.templates.find((x) => x.id === b.existing);
     if (ex) { ex.items = items; ex.name = b.name; if (b.note) ex.note = b.note; ex.gymId = b.gymId || null; } else S.templates.push({ id: uid(), name: b.name, gymId: b.gymId || null, note: b.note, items });

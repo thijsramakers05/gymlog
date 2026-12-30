@@ -4,9 +4,18 @@
 // de tekst van de updatemelding. Houd de vorm aan: VERSION in enkele aanhalingstekens, v: '…' bovenaan het
 // blok, punten als ['…', '…']. Een blok met only: 'android' of only: 'watch' (alleen wie een horloge heeft gekoppeld)
 // geeft geen pushmelding en verschijnt alleen bij wie het aangaat.
-export const VERSION = '1.34.1';
+export const VERSION = '1.35.0';
 
 export const CHANGES = [
+  {
+    v: '1.35.0',
+    date: '2026-12-30',
+    items: [
+      ['Nieuw: zet de loopband gewoon in je workout. Vul je tijd, snelheid en helling in; de afstand rekent Gymbie uit.', 'New: add the treadmill to your workout. Enter your time, speed and incline; Gymbie works out the distance.'],
+      ['Ook voor de fiets, crosstrainer, roeimachine en traplopen: je vult de tijd en de stand in. Je vindt ze bij Oefening toevoegen, groep Cardio.', 'Also for the bike, elliptical, rowing machine and stair climber: enter the time and level. Find them under Add exercise, group Cardio.'],
+      ['Wissel je van tempo? Voeg een blok toe. De volgende keer staan je waarden al klaar.', 'Changing pace? Add a block. Next time your values are already filled in.'],
+    ],
+  },
   {
     v: '1.34.1',
     date: '2026-12-29',

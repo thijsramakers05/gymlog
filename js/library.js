@@ -1,8 +1,15 @@
-// Ingebouwde oefeningenbibliotheek: [naam, spiergroep, materiaal, aliassen]
-export const MUSCLES = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors', 'traps', 'lowerback', 'other'];
+// Ingebouwde oefeningenbibliotheek: [naam, spiergroep, materiaal, aliassen, Nederlandse naam (alleen cardio)]
+// 'cardio' is geen spier maar een eigen groep: tijd met snelheid of stand, in plaats van kg en reps (1.35.0).
+export const MUSCLES = ['cardio', 'chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors', 'traps', 'lowerback', 'other'];
 export const EQUIP = ['machine', 'cable', 'dumbbell', 'barbell', 'smith', 'plate', 'bodyweight', 'kettlebell', 'other'];
 
 export const LIB = [
+  // Cardio
+  ['Treadmill', 'cardio', 'machine', ['running machine', 'loopband', 'hardlopen'], 'Loopband'],
+  ['Exercise Bike', 'cardio', 'machine', ['stationary bike', 'spinning', 'hometrainer', 'fietsen'], 'Fiets (hometrainer)'],
+  ['Elliptical', 'cardio', 'machine', ['cross trainer', 'crosstrainer'], 'Crosstrainer'],
+  ['Rowing Machine', 'cardio', 'machine', ['rower', 'ergometer', 'roeien', 'roeier'], 'Roeimachine'],
+  ['Stair Climber', 'cardio', 'machine', ['stairmaster', 'traploper'], 'Traplopen'],
   // Borst
   ['Bench Press', 'chest', 'barbell', ['barbell bench press', 'flat bench press']],
   ['Incline Bench Press', 'chest', 'barbell', ['bench press incline']],

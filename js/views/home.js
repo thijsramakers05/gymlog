@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, CH, registerView, render, go } from '../core.js';
 import { t } from '../i18n.js';
 import { esc, icon, relDay, uid, clone } from '../util.js';
-import { curGym, exName, resolveEx, tplLastDone, gymName, sortedTpls, setTplOrder } from '../logic.js';
+import { curGym, exName, resolveEx, tplLastDone, gymName, sortedTpls, setTplOrder, isCardioEx, fitSets } from '../logic.js';
 import { pickGym } from './shared.js';
 import { startWorkout } from './workout.js';
 import { actionSheet, choose, openSheet, closeSheet, toast } from '../ui.js';
@@ -16,11 +16,11 @@ import { askDeleteTpl, trashLink } from './trash.js';
 
 function tplCard(tpl, gid) {
   const names = tpl.items.map((it) => exName(resolveEx(tpl, it, gid)));
-  const sets = tpl.items.reduce((n, it) => n + it.sets.length, 0);
+  const sets = tpl.items.reduce((n, it) => { const id = resolveEx(tpl, it, gid); return n + (isCardioEx(id) ? 0 : fitSets(id, it.sets).length); }, 0);
   const last = tplLastDone(tpl.id);
   return `<div class="card tpl" data-a="openTpl" data-id="${tpl.id}">
     <div class="tpl-top"><div class="tpl-titles"><div class="tpl-name">${esc(tpl.name)}</div>
-      <div class="tpl-sub">${tpl.gymId ? '' : t('allGyms') + ' · '}${t('nExercises', { n: tpl.items.length })} · ${t('nSets', { n: sets })}</div></div>
+      <div class="tpl-sub">${tpl.gymId ? '' : t('allGyms') + ' · '}${t('nExercises', { n: tpl.items.length })}${sets ? ` · ${t('nSets', { n: sets })}` : ''}</div></div>
       <button class="icon-btn" data-a="tplMenu" data-id="${tpl.id}" aria-label="${t('more')}">${icon('more')}</button></div>
     ${names.length ? `<div class="tpl-ex">${esc(names.join(' · '))}</div>` : ''}
     ${tpl.note ? `<div class="tpl-note">${icon('note', 'xs')} ${esc(tpl.note)}</div>` : ''}

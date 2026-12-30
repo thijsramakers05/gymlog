@@ -1,6 +1,6 @@
 // Domeinlogica: oefeningen, standen per gym, vorige keer, records, statistieken.
 import { S, persist } from './store.js';
-import { weekStart, addDays, normName, sortKey, compact } from './util.js';
+import { weekStart, addDays, normName, sortKey, compact, fmtNum, fmtDurShort } from './util.js';
 import { LIB, libId } from './library.js';
 
 let exMap = null;
@@ -10,7 +10,19 @@ function exIndex() {
   return exMap;
 }
 export const exById = (id) => exIndex().get(id);
-export const exName = (id) => (exById(id) ? exById(id).name : '—');
+// Naam zoals je hem ziet. Cardio uit de bibliotheek heeft ook een Nederlandse naam; hernoem je hem, dan telt die van jou.
+const CARDIO_LIB = new Map(LIB.filter((x) => x[4]).map((x) => [libId(x[0]), x]));
+export function nameOf(e) {
+  if (!e) return '—';
+  const l = CARDIO_LIB.get(e.id);
+  return l && l[0] === e.name && S.settings.lang !== 'en' ? l[4] : e.name;
+}
+export const exName = (id) => nameOf(exById(id));
+// Zoeken op naam; cardio ook op andere namen (q is al met normName bewerkt)
+export function nameHas(e, q) {
+  const l = CARDIO_LIB.get(e.id);
+  return [e.name, nameOf(e), ...(l ? [l[4], ...l[3]] : [])].some((n) => normName(n).includes(q));
+}
 
 export const gymById = (id) => S.gyms.find((g) => g.id === id);
 export const gymName = (id) => (gymById(id) ? gymById(id).name : '');
@@ -121,7 +133,7 @@ export const restFor = (ex) => (exById(ex) && exById(ex).rest) || S.settings.res
 export const stepFor = (ex, gym, equip, station) => getMeta(ex, gym, equip, station).step || S.settings.step;
 
 // ---------- Sets ----------
-export const isWork = (s) => s.type !== 'w';
+export const isWork = (s) => s.type !== 'w' && s.type !== 'c';
 export function effKg(s, ex, gym, equip, station) {
   if (s.kg == null) return null;
   const p = s.plus ? s.plus * (getMeta(ex, gym, equip, station).plusKg || 0) : 0;
@@ -129,13 +141,45 @@ export function effKg(s, ex, gym, equip, station) {
 }
 export const e1rm = (kg, reps) => (!kg || !reps ? 0 : reps === 1 ? kg : kg * (1 + reps / 30));
 
+// ---------- Cardio in een workout (1.35.0) ----------
+// Loopband, fiets en andere cardio-apparaten: oefeningen uit de groep 'cardio'. Een set heet daar een blok:
+// { type: 'c', sec, kmh, inc } (loopband: tijd, snelheid, helling) of { type: 'c', sec, lvl } (tijd en stand).
+// Blokken tellen niet mee als sets, kg, spiergroep of record. Het horloge kent ze niet: ze staan alleen op de telefoon.
+export const isCardioEx = (id) => !!(exById(id) && exById(id).muscle === 'cardio');
+// Een oefening in een workout. De blokken zelf tellen, ook als de groep van de oefening later verandert.
+export const cardioItem = (it) => (it.sets && it.sets.length ? it.sets[0].type === 'c' : isCardioEx(it.exerciseId));
+const RUNS = /loopband|treadmill|hardlo|wandel|\bwalk|\brun/i;
+// Wat je per blok invult
+export const blockKeys = (exId) => (RUNS.test(exName(exId)) || exId === 'lib-treadmill' ? ['sec', 'kmh', 'inc'] : ['sec', 'lvl']);
+// Sets van een schema (of van de vorige oefening) passend maken bij deze oefening
+export function fitSets(exId, sets) {
+  const list = sets || [];
+  if (isCardioEx(exId)) return list.length && list.every((s) => s.type === 'c') ? list : [{ type: 'c' }];
+  return list.some((s) => s.type === 'c') ? [{ type: 'n' }, { type: 'n' }] : list;
+}
+// Totaal van een oefening of een lijst oefeningen. De afstand volgt uit tijd en snelheid.
+export function cardioSum(items) {
+  const r = { sec: 0, km: 0 };
+  for (const it of [].concat(items || [])) for (const s of it.sets || []) {
+    if (s.type !== 'c' || !s.sec) continue;
+    r.sec += s.sec;
+    r.km += ((s.kmh || 0) * s.sec) / 3600;
+  }
+  return r;
+}
+export function cardioTxt(r) {
+  const km = Math.round(r.km * 10) / 10;
+  return r.sec ? fmtDurShort(r.sec * 1000) + (km ? ` · ${fmtNum(km)} km` : '') : '';
+}
+
 export const SET_TYPES = ['n', 'w', 't', 'b', 'd', 'f'];
 export function setLabel(sets, i) {
   const s = sets[i];
   const map = { w: 'W', t: 'T', b: 'B', d: 'D', f: 'F' };
-  if (s.type && s.type !== 'n') return map[s.type] || '?';
+  const plain = (x) => !x.type || x.type === 'n' || x.type === 'c';
+  if (!plain(s)) return map[s.type] || '?';
   let n = 0;
-  for (let j = 0; j <= i; j++) if (!sets[j].type || sets[j].type === 'n') n++;
+  for (let j = 0; j <= i; j++) if (plain(sets[j])) n++;
   return String(n);
 }
 
@@ -404,6 +448,7 @@ export function matchExercise(name) {
   const list = [...S.exercises].sort((a, b) => (a.lib ? 1 : 0) - (b.lib ? 1 : 0));
   let hit = list.find((e) => normName(e.name) === n);
   if (!hit) hit = list.find((e) => sortKey(e.name) === k);
+  if (!hit) hit = list.find((e) => { const l = CARDIO_LIB.get(e.id); return l && [l[4], ...l[3]].some((a) => normName(a) === n); });
   return hit ? hit.id : null;
 }
 
@@ -418,6 +463,7 @@ export function matchGym(name) {
 }
 
 const GUESS = [
+  [/loopband|treadmill|crosstrainer|cross trainer|elliptical|hometrainer|spinning|exercise bike|stationary bike|rowing machine|roeimachine|roeier|stair ?(climb|master)|traplope|cardio/, 'cardio'],
   [/rear delt|reverse fly|face pull|upright row/, 'shoulders'],
   [/pulldown|pull down|\brow\b|pull ?up|\bchin|\blat\b|pullover|\bjpg\b/, 'back'],
   [/calf|calve|kuit/, 'calves'],
@@ -461,6 +507,7 @@ export const SEC_DEFAULT = {
   abductors: ['glutes'],
   traps: ['shoulders'],
   lowerback: ['glutes', 'hamstrings'],
+  cardio: [],
   other: [],
 };
 const SEC_RULES = [
@@ -476,7 +523,7 @@ const SEC_RULES = [
   [/calf|crunch|plank|leg raise/, []],
 ];
 export function guessSec(ex) {
-  if (!ex) return [];
+  if (!ex || ex.muscle === 'cardio') return [];
   const low = ' ' + String(ex.name).toLowerCase() + ' ';
   const rule = SEC_RULES.find(([re]) => re.test(low));
   const list = rule ? rule[1] : SEC_DEFAULT[ex.muscle] || [];

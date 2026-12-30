@@ -6,9 +6,9 @@ import { t } from '../i18n.js';
 import { esc, icon, fmtNum, fmtBig, fmtDurShort, fmtDateLong, fmtTime, fmtSet, fmtDate, weekStart } from '../util.js';
 import {
   exById, exName, gymName, gymColor, sessionStats, realSessions, streakInfo, earnedFreeze, effKg, e1rm, isWork,
-  itemVol, prevItemBefore, musclesOf, itemStation,
+  itemVol, prevItemBefore, musclesOf, itemStation, cardioItem, cardioSum, cardioTxt,
 } from '../logic.js';
-import { notFound, withEquip, muscleLabel } from './shared.js';
+import { notFound, withEquip, muscleLabel, cardioLine, nSetsTxt } from './shared.js';
 import { mmMulti } from '../visual.js';
 import { afterFinish } from './social.js';
 
@@ -70,6 +70,12 @@ function recordsCard(s) {
 
 function exercisesCard(s) {
   const rows = s.items.map((it) => {
+    if (cardioItem(it)) {
+      return `<button class="sum-ex" data-a="openEx" data-id="${it.exerciseId}">
+      <div class="sum-ex-top"><b>${esc(exName(it.exerciseId))}</b></div>
+      <div class="muted small">${esc([nSetsTxt(it.sets.length, true), it.sets.length === 1 ? fmtSet(it.sets[0]) : cardioTxt(cardioSum(it))].filter(Boolean).join(' · '))}</div>
+    </button>`;
+    }
     const work = it.sets.filter((x) => isWork(x) && x.reps);
     let best = null; let bestE = -1;
     for (const x of work) {
@@ -138,6 +144,7 @@ registerView('summary', (id) => {
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">${t('sumRecordsShort')}</div></div>
     </div>
+    ${cardioLine(s)}
     ${cmp}
     ${recordsCard(s)}
     ${exercisesCard(s)}

@@ -2,9 +2,9 @@
 import { S, persist, putSession } from '../store.js';
 import { A, IN, registerView, render, go, back } from '../core.js';
 import { t } from '../i18n.js';
-import { esc, icon, fmtSet, fmtNum, parseNum, fmtBig, fmtDurShort, fmtDate, fmtDateLong, fmtTime, startOfDay, weekStart, addDays, isoWeek, debounce } from '../util.js';
-import { exName, gymName, gymColor, sessionStats, realSessions, streakInfo, FREEZE_EVERY, FREEZE_MAX, setLabel, itemStation, itemVol } from '../logic.js';
-import { navBar, notFound, metaChips, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles } from './shared.js';
+import { esc, icon, fmtSet, fmtNum, parseNum, parseMin, fmtBig, fmtDurShort, fmtDate, fmtDateLong, fmtTime, startOfDay, weekStart, addDays, isoWeek, debounce } from '../util.js';
+import { exName, gymName, gymColor, sessionStats, realSessions, streakInfo, FREEZE_EVERY, FREEZE_MAX, setLabel, itemStation, itemVol, cardioItem, cardioSum, blockKeys } from '../logic.js';
+import { navBar, notFound, metaChips, stationChip, equipChip, gOnly, hrSpans, hrLine, gOnlyTiles, cardioLine } from './shared.js';
 import { prShort, volParts } from './summary.js';
 import { actionSheet, openSheet, toast } from '../ui.js';
 import { locale } from '../util.js';
@@ -90,13 +90,14 @@ function sessionCard(s) {
     ${s.note ? `<div class="sess-ex muted small">${esc(s.note)}</div>` : ''}
   </div>`;
   }
+  const cardio = cardioLine(s, true);
   return `<div class="card sess" data-a="openSession" data-id="${s.id}">
     <div class="sess-top"><div><div class="sess-name">${esc(s.name)}</div><div class="muted small">${esc(fmtDateLong(s.start))} · ${fmtTime(s.start)}</div></div>
       <span class="badges">${kn ? `<span class="kudos-badge">${icon('thumb', 'xs')} ${kn}</span>` : ''}${cn ? `<span class="kudos-badge">${icon('chat', 'xs')} ${cn}</span>` : ''}${st.prs ? `<span class="pr-badge">${icon('trophy', 'xs')} ${st.prs}</span>` : ''}</span></div>
     ${myId() ? togetherLine(myId(), s.id) : ''}
     ${gOnly(s) ? `<div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span>${hrSpans(s)}<span class="muted">${icon('watch', 'xs')} Garmin</span></div>`
-      : `<div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span><span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>${hrSpans(s)}</div>`}
-    <div class="sess-ex">${shown.map((it) => `<div><span class="muted">${it.sets.length} ×</span> ${esc(exName(it.exerciseId))}</div>`).join('')}${s.items.length > shown.length ? `<div class="muted">+ ${s.items.length - shown.length}</div>` : ''}</div>
+      : `<div class="sess-stats"><span>${icon('clock', 'xs')} ${fmtDurShort(st.dur)}</span><span><i class="gym-dot" style="background:${gymColor(s.gymId)}"></i>${esc(gymName(s.gymId) || t('noGym'))}</span>${!st.sets && cardio ? '' : `<span>${st.sets} sets</span><span>${fmtBig(st.vol)} kg</span>`}${cardio}${hrSpans(s)}</div>`}
+    <div class="sess-ex">${shown.map((it) => `<div><span class="muted">${cardioItem(it) ? fmtDurShort(cardioSum(it).sec * 1000) : `${it.sets.length} ×`}</span> ${esc(exName(it.exerciseId))}</div>`).join('')}${s.items.length > shown.length ? `<div class="muted">+ ${s.items.length - shown.length}</div>` : ''}</div>
   </div>`;
 }
 
@@ -176,6 +177,7 @@ registerView('session', (id) => {
       <div class="stat"><div class="stat-v">${fmtBig(st.vol)}</div><div class="stat-l">kg ${t('volume')}</div></div>
       <div class="stat"><div class="stat-v">${st.prs}</div><div class="stat-l">PR's</div></div>
     </div>
+    ${cardioLine(s)}
     ${hrLine(s)}`}
     ${s.imported || ed || go1 ? '' : `<button class="sum-link" data-a="openSummary" data-id="${s.id}">${icon('chart', 'sm')}<span>${t('sumOpen')}</span>${icon('chevR', 'sm')}</button>`}
     ${kudosLine(s.id)}
@@ -185,13 +187,17 @@ registerView('session', (id) => {
       ${metaChips(it.meta, equipChip(it) + stationChip(itemStation(s.gymId, it)))}
       ${it.note ? `<div class="ex-note">${icon('note', 'xs')} ${esc(it.note)}</div>` : ''}
       <div class="hist-sets">${it.sets.map((x, j) => `<div class="hs-row"><span class="set-type t-${x.type}">${setLabel(it.sets, j)}</span>
-        ${ed ? `<span class="hs-edit"><input class="in" inputmode="decimal" data-in="hsKg" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${fmtNum(x.kg)}"><span>×</span><input class="in" inputmode="numeric" data-in="hsReps" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x.reps != null ? x.reps : ''}"><button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`
+        ${ed && x.type === 'c' ? `<span class="hs-edit bk">${blockEdit(it, x).map((k) => `<label><input class="in" inputmode="decimal" data-in="hsBlock" data-k="${k}" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x[k] == null ? '' : fmtNum(k === 'sec' ? x[k] / 60 : x[k])}"><small>${esc(t('bk_' + k))}</small></label>`).join('')}<button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`
+          : ed ? `<span class="hs-edit"><input class="in" inputmode="decimal" data-in="hsKg" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${fmtNum(x.kg)}"><span>×</span><input class="in" inputmode="numeric" data-in="hsReps" data-s="${id}" data-ii="${ii}" data-j="${j}" value="${x.reps != null ? x.reps : ''}"><button class="icon-btn" data-a="hsDel" data-s="${id}" data-ii="${ii}" data-j="${j}">${icon('trash')}</button></span>`
           : `<span class="hs-val">${esc(fmtSet(x))}</span>${x.pr ? `<span class="pr-mini">${icon('trophy', 'xs')} ${esc(prShort(x.pr))}</span>` : ''}`}
         </div>${x.note ? `<div class="set-note">${icon('note', 'xs')} ${esc(x.note)}</div>` : ''}`).join('')}</div>
       ${it.volPr ? (() => { const p = volParts(itemVol(it, s.gymId), it.volWas); return `<div class="vol-pr">${icon('trophy', 'xs')} <b>${esc(p.label)}</b> · ${esc(p.val)}${p.was ? ` <span class="muted">(${esc(p.was)})</span>` : ''}</div>`; })() : ''}
     </div>`).join('')}
     ${s.imported ? '' : commentsSection(myId(), s.id)}`;
 }, { tab: 'history', after: afterComments });
+
+// Vakken van een cardioblok: wat bij de oefening hoort, plus wat er al in staat
+const blockEdit = (it, x) => ['sec', 'kmh', 'inc', 'lvl'].filter((k) => x[k] != null || blockKeys(it.exerciseId).includes(k));
 
 const saveEdit = debounce((s) => putSession(s), 400);
 const hsRef = (el) => {
@@ -200,6 +206,13 @@ const hsRef = (el) => {
 };
 IN.hsKg = (el) => { const { s, set } = hsRef(el); set.kg = parseNum(el.value); saveEdit(s); };
 IN.hsReps = (el) => { const { s, set } = hsRef(el); const n = parseInt(el.value, 10); set.reps = isNaN(n) ? null : n; saveEdit(s); };
+IN.hsBlock = (el) => {
+  const { s, set } = hsRef(el);
+  const k = el.dataset.k;
+  const n = k === 'sec' ? parseMin(el.value) : parseNum(el.value);
+  if (n == null || n < 0) delete set[k]; else set[k] = n;
+  saveEdit(s);
+};
 A.hsDel = (el) => {
   const { s } = hsRef(el);
   const it = s.items[+el.dataset.ii];

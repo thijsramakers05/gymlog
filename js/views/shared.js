@@ -3,7 +3,7 @@ import { S, persist } from '../store.js';
 import { A, IN, render } from '../core.js';
 import { t, SUGGEST } from '../i18n.js';
 import { esc, icon, uid, fmtNum, parseNum, fmtRest, normName } from '../util.js';
-import { exById, exName, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT, defEquip, exNote, setExNote, metaSt, stationName } from '../logic.js';
+import { exById, exName, nameOf, nameHas, gymName, getMeta, setMeta, invalidateEx, lastByExercise, musclesOf, SEC_DEFAULT, defEquip, exNote, setExNote, metaSt, stationName, cardioSum, cardioTxt } from '../logic.js';
 import { exThumb } from '../visual.js';
 import { MUSCLES, EQUIP } from '../library.js';
 import { openSheet, closeSheet, sheetEl, actionSheet, promptText, toast } from '../ui.js';
@@ -18,6 +18,15 @@ export function hrLine(s) {
   const bits = [s.hr ? `${icon('heart', 'xs')} ${t('gHrAvg', { n: s.hr })}${s.hrMax ? ' · ' + t('gHrMax', { n: s.hrMax }) : ''}` : '', s.kcal ? `${icon('flame', 'xs')} ${s.kcal} kcal` : ''].filter(Boolean);
   return `<div class="g-hrline">${bits.map((b) => `<span>${b}</span>`).join('')}${s.garminId ? `<span class="muted">${icon('watch', 'xs')} Garmin</span>` : ''}</div>`;
 }
+// Cardio in een gymworkout (1.35.0): tijd en afstand van alle blokken samen. bare: alleen het stukje voor een kaart.
+export function cardioLine(s, bare) {
+  const v = cardioTxt(cardioSum(s && s.items));
+  if (!v) return '';
+  return bare ? `<span>${icon('run', 'xs')} ${esc(v)}</span>` : `<div class="g-hrline"><span>${icon('run', 'xs')} ${t('m_cardio')}: ${esc(v)}</span></div>`;
+}
+// "3 sets", of bij cardio "2 blokken"
+export const nSetsTxt = (n, cardio) => (!cardio ? t('nSets', { n }) : n === 1 ? t('oneBlock') : t('nBlocks', { n }));
+
 // Tegels voor een workout die alleen uit Garmin komt
 export function gOnlyTiles(s, dur) {
   return `<div class="stat-row four">
@@ -163,11 +172,11 @@ function renderPicker() {
   if (!el || !pk) return;
   const q = normName(pk.q);
   const last = lastByExercise();
-  let list = S.exercises.filter((e) => (!pk.muscle || e.muscle === pk.muscle) && (!q || normName(e.name).includes(q)));
-  list.sort((a, b) => a.name.localeCompare(b.name));
+  let list = S.exercises.filter((e) => (!pk.muscle || e.muscle === pk.muscle) && (!q || nameHas(e, q)));
+  list.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const row = (e) => {
     const sel = pk.sel.includes(e.id);
-    return `<button class="pk-row ${sel ? 'sel' : ''}" data-a="pkPick" data-id="${e.id}">${exThumb(e.id, S.settings.gymId, 'sm')}<div class="pk-txt"><div class="pk-name">${esc(e.name)}</div><div class="pk-sub">${muscleLabel(e.muscle)} · ${equipLabel(e.equip)}${last.has(e.id) ? ` · <span class="accent-text">${t('used')}</span>` : ''}</div></div>${sel ? `<span class="pk-check">${icon('check')}</span>` : ''}</button>`;
+    return `<button class="pk-row ${sel ? 'sel' : ''}" data-a="pkPick" data-id="${e.id}">${exThumb(e.id, S.settings.gymId, 'sm')}<div class="pk-txt"><div class="pk-name">${esc(nameOf(e))}</div><div class="pk-sub">${muscleLabel(e.muscle)} · ${equipLabel(e.equip)}${last.has(e.id) ? ` · <span class="accent-text">${t('used')}</span>` : ''}</div></div>${sel ? `<span class="pk-check">${icon('check')}</span>` : ''}</button>`;
   };
   let html = '';
   if (!q && !pk.muscle) {
@@ -205,15 +214,15 @@ let exf = null;
 export function openExerciseForm({ ex, name = '', onSave }) {
   exf = { ex, muscle: ex ? ex.muscle : null, equip: ex ? ex.equip : null, sec: ex ? [...musclesOf(ex).sec] : [], secTouched: false, onSave };
   openSheet(`<h3 class="sheet-title">${ex ? t('editExercise') : t('newExercise')}</h3>
-    <label class="field"><span>${t('name')}</span><input id="exf-name" value="${esc(ex ? ex.name : name)}" placeholder="${t('exNamePh')}" autocomplete="off"></label>
+    <label class="field"><span>${t('name')}</span><input id="exf-name" value="${esc(ex ? nameOf(ex) : name)}" placeholder="${t('exNamePh')}" autocomplete="off"></label>
     <div class="field"><span>${t('muscle')}</span><div class="chip-wrap" data-group="muscle">${MUSCLES.map((m) => `<button class="fchip ${exf.muscle === m ? 'on' : ''}" data-a="exfPick" data-k="muscle" data-v="${m}">${muscleLabel(m)}</button>`).join('')}</div></div>
-    <div class="field"><span>${t('secMuscles')}</span><div class="chip-wrap exf-sec">${secChips()}</div></div>
+    <div class="field" ${exf.muscle === 'cardio' ? 'hidden' : ''}><span>${t('secMuscles')}</span><div class="chip-wrap exf-sec">${secChips()}</div></div>
     <div class="field"><span>${t('equipment')}</span><div class="chip-wrap" data-group="equip">${EQUIP.map((m) => `<button class="fchip ${exf.equip === m ? 'on' : ''}" data-a="exfPick" data-k="equip" data-v="${m}">${equipLabel(m)}</button>`).join('')}</div></div>
     <button class="btn primary btn-block" data-a="exfSave">${t('save')}</button>`, { cls: 'form-sheet', onClose: () => { exf = null; } });
   if (!ex) sheetEl().querySelector('#exf-name').focus();
 }
 function secChips() {
-  return MUSCLES.filter((m) => m !== 'other' && m !== exf.muscle).map((m) => `<button class="fchip ${exf.sec.includes(m) ? 'on' : ''}" data-a="exfSec" data-v="${m}">${muscleLabel(m)}</button>`).join('');
+  return MUSCLES.filter((m) => m !== 'other' && m !== 'cardio' && m !== exf.muscle).map((m) => `<button class="fchip ${exf.sec.includes(m) ? 'on' : ''}" data-a="exfSec" data-v="${m}">${muscleLabel(m)}</button>`).join('');
 }
 A.exfPick = (el) => {
   exf[el.dataset.k] = el.dataset.v;
@@ -222,6 +231,7 @@ A.exfPick = (el) => {
     if (!exf.secTouched && !exf.ex) exf.sec = [...(SEC_DEFAULT[exf.muscle] || [])];
     exf.sec = exf.sec.filter((m) => m !== exf.muscle);
     sheetEl().querySelector('.exf-sec').innerHTML = secChips();
+    sheetEl().querySelector('.exf-sec').parentElement.hidden = exf.muscle === 'cardio';
   }
 };
 A.exfSec = (el) => {
@@ -231,9 +241,10 @@ A.exfSec = (el) => {
   el.classList.toggle('on', exf.sec.includes(m));
 };
 A.exfSave = () => {
-  const name = sheetEl().querySelector('#exf-name').value.trim();
+  let name = sheetEl().querySelector('#exf-name').value.trim();
   if (!name) { toast(t('nameRequired')); return; }
   let ex = exf.ex;
+  if (ex && name === nameOf(ex)) name = ex.name; // niet hernoemd: de vertaling blijft werken
   const fields = { name, muscle: exf.muscle || 'other', equip: exf.equip || 'other', sec: exf.sec.filter((m) => m !== (exf.muscle || 'other')) };
   if (ex) Object.assign(ex, fields);
   else { ex = { id: uid(), ...fields, custom: true }; S.exercises.push(ex); }
